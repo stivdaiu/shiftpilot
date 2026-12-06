@@ -4,19 +4,18 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { login, type FormState } from "../actions";
 import { Field } from "@/components/field";
+import { FormMessage } from "@/components/form-message";
 import { SubmitButton } from "@/components/submit-button";
 
 export default function LoginPage() {
   const [state, formAction] = useActionState<FormState, FormData>(login, {});
 
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center gap-6 p-6">
-      <div>
-        <h1 className="text-2xl font-bold">Log in to ShiftPilot</h1>
-        <p className="text-sm text-gray-600">Welcome back.</p>
-      </div>
+    <>
+      <h1 className="type-display text-3xl">Welcome back</h1>
+      <p className="mt-2 text-muted">Log in to see your team&apos;s week.</p>
 
-      <form action={formAction} className="flex flex-col gap-4">
+      <form action={formAction} className="mt-8 flex flex-col gap-5">
         <Field
           label="Email"
           name="email"
@@ -31,18 +30,19 @@ export default function LoginPage() {
           autoComplete="current-password"
           required
         />
-
-        {state.error && <p className="text-sm text-red-600">{state.error}</p>}
-
+        <FormMessage error={state.error} />
         <SubmitButton pendingText="Logging in…">Log in</SubmitButton>
       </form>
 
-      <p className="text-center text-sm text-gray-600">
+      <p className="mt-8 text-sm text-muted">
         New to ShiftPilot?{" "}
-        <Link href="/signup" className="font-medium text-black underline">
+        <Link
+          href="/signup"
+          className="font-semibold text-ink underline underline-offset-4"
+        >
           Create an account
         </Link>
       </p>
-    </main>
+    </>
   );
 }

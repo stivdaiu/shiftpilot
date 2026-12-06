@@ -1,26 +1,112 @@
 @import "tailwindcss";
 
+/* ShiftPilot design tokens.
+   Navy + amber, like cockpit instruments. Shift colors follow the time of day:
+   amber = morning, violet = evening, blue = night, green = time off. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --canvas: #eef1f5;
+  --surface: #ffffff;
+  --ink: #16223a;
+  --text: #2b3648;
+  --muted: #5e6b80;
+  --line: #d8dee7;
+  --primary: #16223a;
+  --primary-fg: #ffffff;
+  --amber: #f2a93b;
+  --dusk: #6d5bd0;
+  --night: #2c4a8c;
+  --leaf: #1f9d6b;
+  --danger: #c8392f;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --canvas: #0e1626;
+    --surface: #16213a;
+    --ink: #f1f4f9;
+    --text: #c9d2e0;
+    --muted: #8a97ad;
+    --line: #26324a;
+    --primary: #f2a93b;
+    --primary-fg: #16223a;
+    --dusk: #8c7df0;
+    --night: #5b7bd6;
+    --leaf: #3bbe88;
+    --danger: #f06a5e;
   }
 }
 
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-amber: var(--amber);
+  --color-dusk: var(--dusk);
+  --color-night: var(--night);
+  --color-leaf: var(--leaf);
+  --color-danger: var(--danger);
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+}
+
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-sans);
+}
+
+/* Archivo has a width axis: expanded for headlines, condensed for times and dates. */
+.type-display {
+  font-stretch: 118%;
+  font-weight: 760;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.type-condensed {
+  font-stretch: 72%;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hero roster: one orchestrated moment — a holiday request gets approved and covered. */
+@keyframes sp-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sp-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.sp-request {
+  animation: sp-pop-in 0.45s ease-out 0.9s both;
+}
+.sp-before {
+  animation: sp-fade-out 0.35s ease-in 2.3s both;
+}
+.sp-after {
+  animation: sp-pop-in 0.45s ease-out 2.4s both;
+}
+.sp-reply {
+  animation: sp-pop-in 0.45s ease-out 2.9s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-request,
+  .sp-after,
+  .sp-reply {
+    animation: none;
+  }
+  .sp-before {
+    display: none;
+  }
 }

@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { createCompany } from "./actions";
 import type { FormState } from "@/app/(auth)/actions";
 import { Field } from "@/components/field";
+import { FormMessage } from "@/components/form-message";
 import { SubmitButton } from "@/components/submit-button";
 
 export function CompanyForm({ defaultName }: { defaultName: string }) {
@@ -13,11 +14,11 @@ export function CompanyForm({ defaultName }: { defaultName: string }) {
   );
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form action={formAction} className="mt-8 flex flex-col gap-5">
       <Field
         label="Company name"
         name="companyName"
-        placeholder="e.g. Café Tirana"
+        placeholder="Café Tirana"
         required
       />
       <Field
@@ -26,7 +27,7 @@ export function CompanyForm({ defaultName }: { defaultName: string }) {
         defaultValue={defaultName}
         required
       />
-      {state.error && <p className="text-sm text-red-600">{state.error}</p>}
+      <FormMessage error={state.error} />
       <SubmitButton pendingText="Creating company…">
         Create company
       </SubmitButton>

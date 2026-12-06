@@ -1,6 +1,7 @@
 "use client";
 
 import { useFormStatus } from "react-dom";
+import { buttonClasses } from "@/components/button";
 
 // A form button that shows a loading text while the form is being sent.
 export function SubmitButton({
@@ -15,7 +16,7 @@ export function SubmitButton({
     <button
       type="submit"
       disabled={pending}
-      className="w-full rounded-lg bg-black px-4 py-2 font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+      className={buttonClasses({ size: "lg", className: "w-full" })}
     >
       {pending ? pendingText : children}
     </button>

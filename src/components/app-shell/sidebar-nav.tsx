@@ -1,0 +1,98 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+import { NAV_ITEMS } from "./nav-items";
+
+// Desktop sidebar links. The current page is highlighted.
+export function SidebarNav() {
+  const pathname = usePathname();
+
+  return (
+    <nav aria-label="Main" className="flex flex-col gap-0.5 px-3">
+      {NAV_ITEMS.map(({ href, label, icon: Icon, ready }) => {
+        const active = pathname.startsWith(href);
+        if (!ready) {
+          return (
+            <span
+              key={href}
+              aria-disabled="true"
+              className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted/60"
+            >
+              <Icon className="size-[18px]" aria-hidden="true" />
+              {label}
+              <span className="ml-auto rounded bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-muted">
+                Soon
+              </span>
+            </span>
+          );
+        }
+        return (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition",
+              "focus-visible:outline-2 focus-visible:outline-amber",
+              active
+                ? "bg-canvas text-ink"
+                : "text-muted hover:bg-canvas hover:text-ink",
+            )}
+          >
+            {active && (
+              <span
+                className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-amber"
+                aria-hidden="true"
+              />
+            )}
+            <Icon className="size-[18px]" aria-hidden="true" />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+// Phone tab bar at the bottom of the screen (staff mostly use phones).
+export function MobileTabBar() {
+  const pathname = usePathname();
+
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
+    >
+      {NAV_ITEMS.slice(0, 4).map(({ href, label, icon: Icon, ready }) => {
+        const active = pathname.startsWith(href);
+        const classes = cn(
+          "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium",
+          active ? "text-ink" : "text-muted",
+          !ready && "opacity-40",
+        );
+        const content = (
+          <>
+            <Icon className="size-5" aria-hidden="true" />
+            {label}
+          </>
+        );
+        return ready ? (
+          <Link
+            key={href}
+            href={href}
+            aria-current={active ? "page" : undefined}
+            className={classes}
+          >
+            {content}
+          </Link>
+        ) : (
+          <span key={href} aria-disabled="true" className={classes}>
+            {content}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
