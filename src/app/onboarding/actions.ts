@@ -30,5 +30,5 @@ export async function createCompany(
   });
   if (error) return { error: error.message };
 
-  redirect("/dashboard");
+  redirect("/onboarding/settings");
 }

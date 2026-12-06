@@ -30,6 +30,8 @@ function greeting(hour: number) {
 export default async function DashboardPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect("/onboarding");
+  if (!employee) redirect("/onboarding");
+  if (!employee.company.onboarded) redirect("/onboarding/settings");
 
   await io(); // the dates below use the current time, so compute them per request
   const tz = employee.company.timezone;

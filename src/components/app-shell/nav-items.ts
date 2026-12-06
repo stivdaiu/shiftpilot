@@ -13,5 +13,5 @@ export const NAV_ITEMS = [
   { href: "/schedule", label: "Schedule", icon: CalendarDays, ready: false },
   { href: "/time-off", label: "Time off", icon: TreePalm, ready: false },
   { href: "/team", label: "Team", icon: Users, ready: false },
-  { href: "/settings", label: "Settings", icon: Settings, ready: false },
+  { href: "/settings", label: "Settings", icon: Settings, ready: true },
 ] as const;

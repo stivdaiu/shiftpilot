@@ -6,7 +6,7 @@ export type CurrentEmployee = {
   id: string;
   fullName: string;
   role: "owner" | "hr" | "manager" | "employee";
-  company: { id: string; name: string; timezone: string };
+  company: { id: string; name: string; timezone: string; onboarded: boolean };
 };
 
 // Returns the logged-in user's id and email, or sends them to /login.
@@ -31,22 +31,20 @@ export async function getCurrentEmployee(): Promise<CurrentEmployee | null> {
 
   const { data, error } = await supabase
     .from("employees")
-    .select("id, full_name, role, company:companies (id, name, timezone)")
+    .select(
+      "id, full_name, role, company:companies (id, name, timezone, onboarded)",
+    )
     .eq("user_id", user.id)
     .maybeSingle();
 
   if (error) throw new Error(error.message);
   if (!data || !data.company) return null;
 
-  const company = data.company as unknown as {
-    id: string;
-    name: string;
-    timezone: string;
-  };
+  const company = data.company as unknown as CurrentEmployee["company"];
   return {
     id: data.id,
     fullName: data.full_name,
     role: data.role,
-    company: { id: company.id, name: company.name, timezone: company.timezone },
+    company,
   };
 }
