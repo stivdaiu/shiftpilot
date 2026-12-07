@@ -53,7 +53,10 @@ export const employeeSchema = z.object({
   email: z.email("Enter a valid email").transform((e) => e.toLowerCase()),
   phone: optional(z.string().trim().max(30, "Phone number is too long")),
   jobTitle: optional(z.string().trim().max(60, "Job title is too long")),
-  role: z.enum(["employee", "manager", "hr"], "Choose a role"),
+  role: z.enum(
+    ["employee", "manager", "hr"],
+    "Role must be Employee, Manager or HR",
+  ),
   teamName: optional(z.string().trim().max(100, "Team name is too long")),
   contractHours: z.coerce
     .number("Enter weekly hours")

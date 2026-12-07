@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { UserPlus } from "lucide-react";
+import { FileSpreadsheet, UserPlus } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
 import { listEmployees } from "@/lib/team-server";
@@ -41,10 +41,19 @@ export default async function TeamPage() {
           </p>
         </div>
         {canManage && (
-          <Link href="/team/new" className={buttonClasses()}>
-            <UserPlus className="size-4" aria-hidden="true" />
-            Add employee
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <Link
+              href="/team/import"
+              className={buttonClasses({ variant: "secondary" })}
+            >
+              <FileSpreadsheet className="size-4" aria-hidden="true" />
+              Import from Excel
+            </Link>
+            <Link href="/team/new" className={buttonClasses()}>
+              <UserPlus className="size-4" aria-hidden="true" />
+              Add employee
+            </Link>
+          </div>
         )}
       </header>
 
