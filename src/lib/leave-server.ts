@@ -1,0 +1,252 @@
+import "server-only";
+import { createClient } from "@/lib/supabase/server";
+import type {
+  ApprovalItem,
+  Balance,
+  DecidedItem,
+  Holiday,
+  LeaveRequest,
+  LeaveType,
+} from "@/lib/leave";
+// Holiday balance for the logged-in user (or someone they may see).
+export async function getBalance(
+  employeeId: string | null = null,
+  year: number | null = null,
+): Promise<Balance> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .rpc("leave_balance", { target: employeeId, for_year: year })
+    .single();
+  if (error) throw new Error(error.message);
+  return data as Balance;
+}
+
+export async function listLeaveTypes(): Promise<LeaveType[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leave_types")
+    .select("id, name, uses_balance")
+    .eq("is_active", true)
+    .order("sort_order");
+  if (error) throw new Error(error.message);
+  return data.map((t) => ({
+    id: t.id,
+    name: t.name,
+    usesBalance: t.uses_balance,
+  }));
+}
+
+type RequestRow = {
+  id: string;
+  start_date: string;
+  end_date: string;
+  days: number;
+  note: string | null;
+  status: LeaveRequest["status"];
+  decision_note: string | null;
+  created_at: string;
+  type: { name: string; uses_balance: boolean } | null;
+};
+
+// The logged-in user's own requests, newest dates first.
+export async function listMyRequests(
+  employeeId: string,
+): Promise<LeaveRequest[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leave_requests")
+    .select(
+      "id, start_date, end_date, days, note, status, decision_note, created_at, type:leave_types (name, uses_balance)",
+    )
+    .eq("employee_id", employeeId)
+    .order("start_date", { ascending: false })
+    .limit(50);
+  if (error) throw new Error(error.message);
+  return (data as unknown as RequestRow[]).map((r) => ({
+    id: r.id,
+    typeName: r.type?.name ?? "Leave",
+    usesBalance: r.type?.uses_balance ?? false,
+    startDate: r.start_date,
+    endDate: r.end_date,
+    days: r.days,
+    note: r.note,
+    status: r.status,
+    decisionNote: r.decision_note,
+    createdAt: r.created_at,
+  }));
+}
+
+// Next public holidays from `fromDay` (YYYY-MM-DD).
+export async function listUpcomingHolidays(
+  fromDay: string,
+  limit = 5,
+): Promise<Holiday[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("company_holidays")
+    .select("day, name")
+    .gte("day", fromDay)
+    .order("day")
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+type ApprovalRow = {
+  id: string;
+  employee_id: string;
+  start_date: string;
+  end_date: string;
+  days: number;
+  note: string | null;
+  status: LeaveRequest["status"];
+  created_at: string;
+  decision_note: string | null;
+  type: { name: string; uses_balance: boolean } | null;
+  employee: {
+    full_name: string;
+    team_id: string | null;
+    team: { name: string } | null;
+  } | null;
+};
+
+// leave_requests points to employees twice (the person, and who decided), so we name the link to use.
+const APPROVAL_COLUMNS =
+  "id, employee_id, start_date, end_date, days, note, status, created_at, decision_note, type:leave_types (name, uses_balance), employee:employees!leave_requests_employee_id_company_id_fkey (full_name, team_id, team:teams (name))";
+
+// Requests the logged-in manager/HR/owner can decide on. RLS limits managers to their team.
+// Their own requests are left out: nobody approves their own.
+export async function listApprovals(
+  myEmployeeId: string,
+): Promise<ApprovalItem[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leave_requests")
+    .select(APPROVAL_COLUMNS)
+    .eq("status", "pending")
+    .neq("employee_id", myEmployeeId)
+    .order("start_date");
+  if (error) throw new Error(error.message);
+  const pending = data as unknown as ApprovalRow[];
+  if (pending.length === 0) return [];
+
+  // Everyone else who is off (or asked to be off) in the same period.
+  const from = pending.reduce(
+    (m, r) => (r.start_date < m ? r.start_date : m),
+    pending[0].start_date,
+  );
+  const to = pending.reduce(
+    (m, r) => (r.end_date > m ? r.end_date : m),
+    pending[0].end_date,
+  );
+  const [{ data: others, error: e2 }, { data: people, error: e3 }] =
+    await Promise.all([
+      supabase
+        .from("leave_requests")
+        .select(APPROVAL_COLUMNS)
+        .in("status", ["pending", "approved"])
+        .lte("start_date", to)
+        .gte("end_date", from),
+      supabase.from("employees").select("team_id").eq("status", "active"),
+    ]);
+  if (e2) throw new Error(e2.message);
+  if (e3) throw new Error(e3.message);
+  const overlapping = others as unknown as ApprovalRow[];
+
+  const teamSize = new Map<string, number>();
+  for (const p of people)
+    if (p.team_id) teamSize.set(p.team_id, (teamSize.get(p.team_id) ?? 0) + 1);
+
+  // Holiday days left for each person/year (pending requests are already counted in it).
+  const balanceKeys = [
+    ...new Set(
+      pending
+        .filter((r) => r.type?.uses_balance)
+        .map((r) => `${r.employee_id}|${r.start_date.slice(0, 4)}`),
+    ),
+  ];
+  const balances = new Map(
+    await Promise.all(
+      balanceKeys.map(async (key) => {
+        const [id, year] = key.split("|");
+        return [key, (await getBalance(id, Number(year))).remaining] as const;
+      }),
+    ),
+  );
+
+  return pending.map((r) => {
+    const teamId = r.employee?.team_id ?? null;
+    return {
+      id: r.id,
+      employeeName: r.employee?.full_name ?? "Someone",
+      teamName: r.employee?.team?.name ?? null,
+      teamSize: teamId ? (teamSize.get(teamId) ?? 0) : 0,
+      typeName: r.type?.name ?? "Leave",
+      usesBalance: r.type?.uses_balance ?? false,
+      startDate: r.start_date,
+      endDate: r.end_date,
+      days: r.days,
+      note: r.note,
+      createdAt: r.created_at,
+      daysLeftAfter: r.type?.uses_balance
+        ? (balances.get(`${r.employee_id}|${r.start_date.slice(0, 4)}`) ?? null)
+        : null,
+      overlaps: teamId
+        ? overlapping
+            .filter(
+              (o) =>
+                o.employee_id !== r.employee_id &&
+                o.employee?.team_id === teamId &&
+                o.start_date <= r.end_date &&
+                o.end_date >= r.start_date,
+            )
+            .map((o) => ({
+              name: o.employee?.full_name ?? "Someone",
+              startDate: o.start_date,
+              endDate: o.end_date,
+              status: o.status,
+            }))
+        : [],
+    };
+  });
+}
+
+// The last decisions the logged-in user can see (for the "Recently decided" list).
+export async function listRecentlyDecided(
+  myEmployeeId: string,
+  limit = 8,
+): Promise<DecidedItem[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leave_requests")
+    .select(APPROVAL_COLUMNS)
+    .in("status", ["approved", "rejected"])
+    .neq("employee_id", myEmployeeId)
+    .not("decided_at", "is", null)
+    .order("decided_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(error.message);
+  return (data as unknown as ApprovalRow[]).map((r) => ({
+    id: r.id,
+    employeeName: r.employee?.full_name ?? "Someone",
+    startDate: r.start_date,
+    endDate: r.end_date,
+    days: r.days,
+    status: r.status,
+    decisionNote: r.decision_note,
+  }));
+}
+
+// How many requests are waiting for the logged-in approver (for the badge on Time off).
+export async function countPendingApprovals(
+  myEmployeeId: string,
+): Promise<number> {
+  const supabase = await createClient();
+  const { count, error } = await supabase
+    .from("leave_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending")
+    .neq("employee_id", myEmployeeId);
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}

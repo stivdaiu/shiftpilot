@@ -2,7 +2,13 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Pages that need a logged-in user.
-const PROTECTED = ["/dashboard", "/onboarding", "/settings", "/team"];
+const PROTECTED = [
+  "/dashboard",
+  "/onboarding",
+  "/settings",
+  "/team",
+  "/time-off",
+];
 // Pages only for logged-out users.
 const AUTH_PAGES = ["/login", "/signup"];
 
@@ -38,6 +44,13 @@ export async function updateSession(request: NextRequest) {
   // Verifies the login token. Don't put other code between createServerClient and this line.
   const { data } = await supabase.auth.getClaims();
   const isLoggedIn = !!data?.claims;
+
+  // Server Actions are POSTs to the current page. Redirecting one here sends
+  // back an HTML page the client can't read ("An unexpected response was
+  // received from the server"), e.g. clicking Log out after the session ended.
+  // Let them through: each action checks the user itself (and the database
+  // enforces RLS), and can call redirect() in a way the client understands.
+  if (request.headers.has("next-action")) return response;
 
   const path = request.nextUrl.pathname;
   const redirectTo = (target: string) => {

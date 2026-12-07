@@ -1,0 +1,49 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { createClient } from "@/lib/supabase/server";
+import type { FormState } from "@/app/(auth)/actions";
+
+const decisionSchema = z.object({
+  requestId: z.uuid("This request was not found"),
+  decision: z.enum(["approve", "reject"], "Choose approve or reject"),
+  reason: z
+    .string()
+    .trim()
+    .max(500, "Keep the reason under 500 characters")
+    .optional(),
+});
+
+// Approve or reject. The database checks the rules again (right team, not your own, still waiting).
+export async function decideLeave(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const parsed = decisionSchema.safeParse({
+    requestId: formData.get("requestId"),
+    decision: formData.get("decision"),
+    reason: formData.get("reason")?.toString() || undefined,
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+
+  const { requestId, decision, reason } = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("decide_leave", {
+    request: requestId,
+    approve: decision === "approve",
+    reason: reason ?? null,
+  });
+  if (error) {
+    if (
+      error.code === "P0001" ||
+      error.code === "P0002" ||
+      error.code === "42501"
+    )
+      return { error: error.message };
+    return { error: "Something went wrong. Please try again." };
+  }
+
+  revalidatePath("/time-off", "layout");
+  return { message: decision === "approve" ? "Approved." : "Rejected." };
+}

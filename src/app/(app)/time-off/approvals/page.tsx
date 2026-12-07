@@ -1,0 +1,168 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { ArrowLeft, Users } from "lucide-react";
+import { getCurrentEmployee } from "@/lib/auth";
+import { listApprovals, listRecentlyDecided } from "@/lib/leave-server";
+import {
+  LEAVE_STATUS_BADGE,
+  formatRange,
+  peakOffTogether,
+  plural,
+  type ApprovalItem,
+} from "@/lib/leave";
+import { Badge } from "@/components/badge";
+import { DecisionForm } from "./decision-form";
+
+export default async function ApprovalsPage() {
+  const me = await getCurrentEmployee();
+  if (!me) redirect("/onboarding");
+  if (me.role === "employee") redirect("/time-off");
+
+  const [waiting, decided] = await Promise.all([
+    listApprovals(me.id),
+    listRecentlyDecided(me.id),
+  ]);
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
+      <Link
+        href="/time-off"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
+      >
+        <ArrowLeft className="size-4" aria-hidden="true" /> Time off
+      </Link>
+      <header className="mt-3">
+        <h1 className="type-display text-3xl">Requests to approve</h1>
+        <p className="mt-2 text-muted">
+          {waiting.length === 0
+            ? "Nothing waiting. New requests show up here."
+            : `${plural(waiting.length, "request")} waiting${me.role === "manager" ? " from your team" : ""}. Oldest dates first.`}
+        </p>
+      </header>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem]">
+        <section aria-label="Waiting requests" className="flex flex-col gap-4">
+          {waiting.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center text-muted">
+              All caught up.
+            </div>
+          ) : (
+            waiting.map((item) => <ApprovalCard key={item.id} item={item} />)
+          )}
+        </section>
+
+        <aside
+          aria-labelledby="decided-heading"
+          className="h-fit rounded-xl border border-line bg-surface"
+        >
+          <h2
+            id="decided-heading"
+            className="border-b border-line px-5 py-4 font-semibold text-ink"
+          >
+            Recently decided
+          </h2>
+          {decided.length === 0 ? (
+            <p className="px-5 py-6 text-sm text-muted">
+              Your decisions will show here.
+            </p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {decided.map((d) => (
+                <li
+                  key={d.id}
+                  className="flex items-start justify-between gap-3 px-5 py-3"
+                >
+                  <div className="min-w-0 text-sm">
+                    <p className="font-medium text-ink">{d.employeeName}</p>
+                    <p className="type-condensed text-muted">
+                      {formatRange(d.startDate, d.endDate, true)},{" "}
+                      {plural(d.days, "day")}
+                    </p>
+                  </div>
+                  <Badge tone={LEAVE_STATUS_BADGE[d.status].tone}>
+                    {LEAVE_STATUS_BADGE[d.status].label}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function ApprovalCard({ item }: { item: ApprovalItem }) {
+  const firstName = item.employeeName.split(" ")[0];
+  const offTogether = peakOffTogether(item); // most people off on the same day, this person included
+  const crowded = item.teamSize > 0 && offTogether / item.teamSize >= 0.5;
+
+  return (
+    <article className="rounded-xl border border-line bg-surface p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-semibold text-ink">
+            {item.employeeName}
+            {item.teamName && (
+              <span className="font-normal text-muted">
+                {" "}
+                in {item.teamName}
+              </span>
+            )}
+          </h2>
+          <p className="type-condensed mt-1 text-2xl font-semibold text-ink">
+            {formatRange(item.startDate, item.endDate, true)}
+          </p>
+          <p className="mt-0.5 text-sm text-muted">
+            {item.typeName}, {plural(item.days, "working day")}
+          </p>
+        </div>
+        {item.daysLeftAfter !== null && (
+          <p className="text-right text-sm text-muted">
+            <span className="type-condensed block text-2xl font-semibold text-ink">
+              {item.daysLeftAfter}
+            </span>
+            days left after this
+          </p>
+        )}
+      </div>
+
+      {item.note && (
+        <p className="mt-3 border-l-2 border-line pl-3 text-sm text-text">
+          {item.note}
+        </p>
+      )}
+
+      {item.overlaps.length > 0 && (
+        <div
+          className={
+            crowded
+              ? "mt-4 rounded-lg border border-danger/30 bg-danger/5 px-4 py-3 text-sm"
+              : "mt-4 rounded-lg border border-amber/40 bg-amber/10 px-4 py-3 text-sm"
+          }
+        >
+          <p className="flex items-center gap-2 font-semibold text-ink">
+            <Users className="size-4" aria-hidden="true" />
+            {item.teamSize > 0
+              ? `${offTogether} of ${item.teamSize} people in ${item.teamName} would be off on the same day`
+              : `Others in ${item.teamName} are off on some of these days`}
+          </p>
+          <ul className="mt-2 flex flex-col gap-1 text-text">
+            {item.overlaps.map((o, i) => (
+              <li key={i}>
+                {o.name}: {formatRange(o.startDate, o.endDate)}{" "}
+                <span className="text-muted">
+                  ({o.status === "approved" ? "approved" : "also waiting"})
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="mt-5 border-t border-line pt-5">
+        <DecisionForm requestId={item.id} firstName={firstName} />
+      </div>
+    </article>
+  );
+}

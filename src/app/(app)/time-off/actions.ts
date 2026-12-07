@@ -1,0 +1,93 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+import { getCurrentEmployee } from "@/lib/auth";
+import { leaveRequestSchema } from "@/lib/leave";
+import { getBalance } from "@/lib/leave-server";
+import type { FormState } from "@/app/(auth)/actions";
+
+// Messages from the database rules (P0001) are written for people, so we show them as they are.
+function friendly(error: { code?: string; message: string }) {
+  if (error.code === "P0001" || error.code === "P0002") return error.message;
+  if (error.code === "42501") return "You're not allowed to do this.";
+  return "Something went wrong. Please try again.";
+}
+
+export type Preview = {
+  days?: number;
+  remaining?: number;
+  year?: number;
+  error?: string;
+};
+
+// Live preview for the form: working days in the range and what's left after.
+export async function previewLeave(
+  startDate: string,
+  endDate: string,
+  usesBalance: boolean,
+): Promise<Preview> {
+  const parsed = leaveRequestSchema.safeParse({
+    leaveTypeId: crypto.randomUUID(),
+    startDate,
+    endDate,
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("count_leave_days", {
+    from_day: startDate,
+    to_day: endDate,
+  });
+  if (error) return { error: friendly(error) };
+
+  if (!usesBalance) return { days: data as number };
+  const year = Number(startDate.slice(0, 4));
+  const balance = await getBalance(null, year);
+  return {
+    days: data as number,
+    remaining: balance.remaining - (data as number),
+    year,
+  };
+}
+
+export async function requestLeave(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const me = await getCurrentEmployee();
+  if (!me) return { error: "Please log in again." };
+
+  const parsed = leaveRequestSchema.safeParse({
+    leaveTypeId: formData.get("leaveTypeId"),
+    startDate: formData.get("startDate"),
+    endDate: formData.get("endDate"),
+    note: formData.get("note")?.toString() || undefined,
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+
+  const r = parsed.data;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("request_leave", {
+    leave_type: r.leaveTypeId,
+    from_day: r.startDate,
+    to_day: r.endDate,
+    request_note: r.note ?? null,
+  });
+  if (error) return { error: friendly(error) };
+
+  revalidatePath("/time-off");
+  return { message: "Request sent. Your manager will see it now." };
+}
+
+export async function cancelLeave(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const id = formData.get("requestId")?.toString() ?? "";
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("cancel_leave", { request: id });
+  if (error) return { error: friendly(error) };
+  revalidatePath("/time-off");
+  return { message: "Request cancelled." };
+}

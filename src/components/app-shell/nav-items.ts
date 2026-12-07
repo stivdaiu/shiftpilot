@@ -11,7 +11,7 @@ import {
 export const NAV_ITEMS = [
   { href: "/dashboard", label: "Overview", icon: LayoutGrid, ready: true },
   { href: "/schedule", label: "Schedule", icon: CalendarDays, ready: false },
-  { href: "/time-off", label: "Time off", icon: TreePalm, ready: false },
+  { href: "/time-off", label: "Time off", icon: TreePalm, ready: true },
   { href: "/team", label: "Team", icon: Users, ready: true },
   { href: "/settings", label: "Settings", icon: Settings, ready: true },
 ] as const;
