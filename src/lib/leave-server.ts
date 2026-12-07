@@ -8,6 +8,7 @@ import type {
   LeaveRequest,
   LeaveType,
 } from "@/lib/leave";
+import type { CalendarPerson } from "@/lib/calendar";
 // Holiday balance for the logged-in user (or someone they may see).
 export async function getBalance(
   employeeId: string | null = null,
@@ -249,4 +250,78 @@ export async function countPendingApprovals(
     .neq("employee_id", myEmployeeId);
   if (error) throw new Error(error.message);
   return count ?? 0;
+}
+
+type CalendarRow = {
+  employee_id: string;
+  full_name: string;
+  team_name: string | null;
+  request_id: string | null;
+  start_date: string | null;
+  end_date: string | null;
+  status: LeaveRequest["status"] | null;
+  leave_type: string | null;
+};
+
+// Who is off between two dates. The database decides what each role may see.
+export async function getTeamCalendar(
+  from: string,
+  to: string,
+): Promise<CalendarPerson[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("team_calendar", {
+    from_day: from,
+    to_day: to,
+  });
+  if (error) throw new Error(error.message);
+
+  const people = new Map<string, CalendarPerson>();
+  for (const r of data as CalendarRow[]) {
+    const person = people.get(r.employee_id) ?? {
+      id: r.employee_id,
+      name: r.full_name,
+      team: r.team_name,
+      leaves: [],
+    };
+    if (r.request_id && r.start_date && r.end_date && r.status) {
+      person.leaves.push({
+        id: r.request_id,
+        startDate: r.start_date,
+        endDate: r.end_date,
+        status: r.status,
+        type: r.leave_type,
+      });
+    }
+    people.set(r.employee_id, person);
+  }
+  return [...people.values()];
+}
+
+export async function listHolidaysBetween(
+  from: string,
+  to: string,
+): Promise<Holiday[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("company_holidays")
+    .select("day, name")
+    .gte("day", from)
+    .lte("day", to)
+    .order("day");
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+export async function listHolidaysWithId(
+  year: number,
+): Promise<(Holiday & { id: string })[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("company_holidays")
+    .select("id, day, name")
+    .gte("day", `${year}-01-01`)
+    .lte("day", `${year}-12-31`)
+    .order("day");
+  if (error) throw new Error(error.message);
+  return data;
 }

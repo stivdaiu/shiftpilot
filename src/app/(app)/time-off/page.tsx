@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Inbox } from "lucide-react";
+import { CalendarDays, Inbox } from "lucide-react";
 import { io } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import {
@@ -55,22 +55,31 @@ export default async function TimeOffPage() {
             request right away.
           </p>
         </div>
-        {canApprove && (
+        <div className="flex flex-wrap gap-2">
           <Link
-            href="/time-off/approvals"
-            className={buttonClasses({
-              variant: waiting > 0 ? "primary" : "secondary",
-            })}
+            href="/time-off/calendar"
+            className={buttonClasses({ variant: "secondary" })}
           >
-            <Inbox className="size-4" aria-hidden="true" />
-            Requests to approve
-            {waiting > 0 && (
-              <span className="type-condensed rounded-full bg-amber px-2 text-sm font-bold text-ink">
-                {waiting}
-              </span>
-            )}
+            <CalendarDays className="size-4" aria-hidden="true" />
+            Team calendar
           </Link>
-        )}
+          {canApprove && (
+            <Link
+              href="/time-off/approvals"
+              className={buttonClasses({
+                variant: waiting > 0 ? "primary" : "secondary",
+              })}
+            >
+              <Inbox className="size-4" aria-hidden="true" />
+              Requests to approve
+              {waiting > 0 && (
+                <span className="type-condensed rounded-full bg-amber px-2 text-sm font-bold text-ink">
+                  {waiting}
+                </span>
+              )}
+            </Link>
+          )}
+        </div>
       </header>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_22rem]">
