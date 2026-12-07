@@ -1,23 +1,28 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { Check } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
+import { countEmployees } from "@/lib/team-server";
 import { formatDay, hourIn, todayIn, weekOf } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
 const SETUP = [
-  { title: "Create your company", text: "Done. You're the owner." },
+  { title: "Create your company", text: "Done. You're the owner.", href: null },
   {
     title: "Add your team",
-    text: "Invite people by email or upload a staff list.",
+    text: "Add people and send them an invite link.",
+    href: "/team",
   },
   {
     title: "Set your shift times",
     text: "Morning, evening, night, or your own.",
+    href: null,
   },
   {
     title: "Publish your first week",
     text: "Your team sees their shifts on their phone.",
+    href: null,
   },
 ];
 
@@ -30,8 +35,11 @@ function greeting(hour: number) {
 export default async function DashboardPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect("/onboarding");
-  if (!employee) redirect("/onboarding");
   if (!employee.company.onboarded) redirect("/onboarding/settings");
+
+  const canManage = employee.role === "owner" || employee.role === "hr";
+  // Steps done so far: the company exists, and the team counts once someone else is added.
+  const doneSteps = canManage && (await countEmployees()) > 1 ? 2 : 1;
 
   await io(); // the dates below use the current time, so compute them per request
   const tz = employee.company.timezone;
@@ -95,56 +103,67 @@ export default async function DashboardPage() {
         </p>
       </section>
 
-      <section aria-labelledby="setup-heading" className="mt-8">
-        <h2 id="setup-heading" className="font-semibold text-ink">
-          Get {employee.company.name} ready
-        </h2>
-        <ol className="mt-4 grid gap-3 sm:grid-cols-2">
-          {SETUP.map((step, i) => {
-            const done = i === 0;
-            const next = i === 1;
-            return (
-              <li
-                key={step.title}
-                className={cn(
-                  "flex gap-4 rounded-xl border bg-surface p-4",
-                  next ? "border-ink" : "border-line",
-                )}
-              >
-                <span
+      {canManage && (
+        <section aria-labelledby="setup-heading" className="mt-8">
+          <h2 id="setup-heading" className="font-semibold text-ink">
+            Get {employee.company.name} ready
+          </h2>
+          <ol className="mt-4 grid gap-3 sm:grid-cols-2">
+            {SETUP.map((step, i) => {
+              const done = i < doneSteps;
+              const next = i === doneSteps;
+              return (
+                <li
+                  key={step.title}
                   className={cn(
-                    "type-condensed flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold",
-                    done
-                      ? "bg-leaf text-white"
-                      : next
-                        ? "bg-ink text-surface"
-                        : "bg-canvas text-muted",
+                    "flex gap-4 rounded-xl border bg-surface p-4",
+                    next ? "border-ink" : "border-line",
                   )}
                 >
-                  {done ? (
-                    <Check className="size-4" aria-label="Done" />
-                  ) : (
-                    i + 1
-                  )}
-                </span>
-                <div>
-                  <h3
+                  <span
                     className={cn(
-                      "font-semibold",
+                      "type-condensed flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold",
                       done
-                        ? "text-muted line-through decoration-1"
-                        : "text-ink",
+                        ? "bg-leaf text-white"
+                        : next
+                          ? "bg-ink text-surface"
+                          : "bg-canvas text-muted",
                     )}
                   >
-                    {step.title}
-                  </h3>
-                  <p className="mt-0.5 text-sm text-muted">{step.text}</p>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
+                    {done ? (
+                      <Check className="size-4" aria-label="Done" />
+                    ) : (
+                      i + 1
+                    )}
+                  </span>
+                  <div>
+                    <h3
+                      className={cn(
+                        "font-semibold",
+                        done
+                          ? "text-muted line-through decoration-1"
+                          : "text-ink",
+                      )}
+                    >
+                      {step.href && !done ? (
+                        <Link
+                          href={step.href}
+                          className="underline-offset-4 hover:underline"
+                        >
+                          {step.title}
+                        </Link>
+                      ) : (
+                        step.title
+                      )}
+                    </h3>
+                    <p className="mt-0.5 text-sm text-muted">{step.text}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      )}
     </div>
   );
 }

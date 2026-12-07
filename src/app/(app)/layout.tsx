@@ -1,12 +1,17 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { Logo } from "@/components/logo";
-import { MobileTabBar, SidebarNav } from "@/components/app-shell/sidebar-nav";
+import {
+  MobileTabBar,
+  SidebarLinks,
+  SidebarNav,
+  TabLinks,
+} from "@/components/app-shell/sidebar-nav";
 import { UserMenu, UserMenuSkeleton } from "@/components/app-shell/user-menu";
 
 // The frame around every page of the app: sidebar on desktop,
-// top bar + bottom tabs on phones. Only the user menu reads the session,
-// so it loads inside <Suspense> while the rest appears instantly.
+// top bar + bottom tabs on phones. The user menu (session) and the menus
+// (current address) load inside <Suspense>, so the frame appears instantly.
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-1">
@@ -17,7 +22,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         >
           <Logo />
         </Link>
-        <SidebarNav />
+        <Suspense fallback={<SidebarLinks pathname="" />}>
+          <SidebarNav />
+        </Suspense>
         <div className="mt-auto border-t border-line p-4">
           <Suspense fallback={<UserMenuSkeleton />}>
             <UserMenu />
@@ -35,7 +42,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </Suspense>
         </header>
         <main className="flex-1 pb-24 lg:pb-0">{children}</main>
-        <MobileTabBar />
+        <Suspense fallback={<TabLinks pathname="" />}>
+          <MobileTabBar />
+        </Suspense>
       </div>
     </div>
   );

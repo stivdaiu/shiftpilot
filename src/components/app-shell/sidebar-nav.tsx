@@ -5,10 +5,9 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "./nav-items";
 
-// Desktop sidebar links. The current page is highlighted.
-export function SidebarNav() {
-  const pathname = usePathname();
-
+// The sidebar links. `pathname` decides which one is highlighted.
+// Empty pathname = nothing highlighted (used while the page address loads).
+export function SidebarLinks({ pathname }: { pathname: string }) {
   return (
     <nav aria-label="Main" className="flex flex-col gap-0.5 px-3">
       {NAV_ITEMS.map(({ href, label, icon: Icon, ready }) => {
@@ -57,9 +56,7 @@ export function SidebarNav() {
 }
 
 // Phone tab bar at the bottom of the screen (staff mostly use phones).
-export function MobileTabBar() {
-  const pathname = usePathname();
-
+export function TabLinks({ pathname }: { pathname: string }) {
   return (
     <nav
       aria-label="Main"
@@ -95,4 +92,13 @@ export function MobileTabBar() {
       })}
     </nav>
   );
+}
+
+// These read the current address, so the layout wraps them in <Suspense>.
+export function SidebarNav() {
+  return <SidebarLinks pathname={usePathname()} />;
+}
+
+export function MobileTabBar() {
+  return <TabLinks pathname={usePathname()} />;
 }
