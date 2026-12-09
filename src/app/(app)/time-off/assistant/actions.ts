@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { decideWithAi, outcomeMessage } from "@/lib/ai/leave-decider";
 
 const proposalSchema = z.object({
   leaveTypeId: z.uuid(),
@@ -11,7 +12,9 @@ const proposalSchema = z.object({
   note: z.string().trim().max(500).nullable(),
 });
 
-export type SendResult = { ok: true } | { ok: false; error: string };
+export type SendResult =
+  | { ok: true; status: "approved" | "rejected" | "pending"; message: string }
+  | { ok: false; error: string };
 
 // The employee pressed "Send request" on the assistant's card.
 // This is the same database function as the normal form, so every rule is checked again here.
@@ -25,7 +28,7 @@ export async function sendProposedLeave(input: unknown): Promise<SendResult> {
 
   const p = parsed.data;
   const supabase = await createClient();
-  const { error } = await supabase.rpc("request_leave", {
+  const { data: requestId, error } = await supabase.rpc("request_leave", {
     leave_type: p.leaveTypeId,
     from_day: p.startDate,
     to_day: p.endDate,
@@ -40,6 +43,12 @@ export async function sendProposedLeave(input: unknown): Promise<SendResult> {
           : "Couldn't send the request. Please try again.",
     };
   }
+  // Same as the form: ShiftPilot AI may decide right away.
+  const outcome = await decideWithAi(requestId as string);
   revalidatePath("/time-off", "layout");
-  return { ok: true };
+  return {
+    ok: true,
+    status: outcome?.status ?? "pending",
+    message: outcomeMessage(outcome),
+  };
 }

@@ -7,6 +7,7 @@ import {
   SidebarNav,
   TabLinks,
 } from "@/components/app-shell/sidebar-nav";
+import { SidebarToggle } from "@/components/app-shell/sidebar-toggle";
 import { UserMenu, UserMenuSkeleton } from "@/components/app-shell/user-menu";
 import { AssistantProvider } from "@/components/assistant/assistant-context";
 import { aiIsConfigured } from "@/lib/ai/model";
@@ -19,13 +20,20 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AssistantProvider enabled={aiIsConfigured()}>
       <div className="flex flex-1">
-        <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col border-r border-line bg-surface lg:flex">
-          <Link
-            href="/dashboard"
-            className="m-3 rounded-md px-3 py-3 focus-visible:outline-2 focus-visible:outline-amber"
-          >
-            <Logo />
-          </Link>
+        <aside
+          data-app-sidebar
+          className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col overflow-x-hidden border-r border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none lg:flex collapsed:w-18"
+        >
+          <div className="flex items-center justify-between gap-1 p-3 collapsed:flex-col">
+            <Link
+              href="/dashboard"
+              aria-label="ShiftPilot home"
+              className="rounded-md px-3 py-3 focus-visible:outline-2 focus-visible:outline-amber collapsed:px-2"
+            >
+              <Logo wordmarkClassName="collapsed:hidden" />
+            </Link>
+            <SidebarToggle />
+          </div>
           <Suspense fallback={<SidebarLinks pathname="" />}>
             <SidebarNav />
           </Suspense>

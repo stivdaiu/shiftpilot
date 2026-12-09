@@ -22,6 +22,7 @@ import { Badge } from "@/components/badge";
 import { buttonClasses } from "@/components/button";
 import { RequestForm } from "./request-form";
 import { CancelButton } from "./cancel-button";
+import { ReviewButton } from "./review-button";
 
 export default async function TimeOffPage() {
   const me = await getCurrentEmployee();
@@ -272,7 +273,27 @@ function RequestList({
                 {r.typeName}, {plural(r.days, "day")}
               </p>
               {r.decisionNote && (
-                <p className="mt-1 text-sm text-text">“{r.decisionNote}”</p>
+                <p className="mt-1 text-sm text-text">
+                  {r.decidedByAi && (
+                    <span className="font-semibold text-ink">
+                      ShiftPilot AI:{" "}
+                    </span>
+                  )}
+                  “{r.decisionNote}”
+                </p>
+              )}
+              {r.decidedByAi && r.status === "rejected" && (
+                <>
+                  <p className="mt-1 text-xs text-muted">
+                    This was decided by AI. You can ask a person to review it.
+                  </p>
+                  <ReviewButton requestId={r.id} />
+                </>
+              )}
+              {r.reviewRequested && r.status === "pending" && (
+                <p className="mt-1 text-xs text-muted">
+                  A person is reviewing the AI’s decision.
+                </p>
               )}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">

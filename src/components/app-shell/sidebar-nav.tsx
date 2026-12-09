@@ -17,11 +17,12 @@ export function SidebarLinks({ pathname }: { pathname: string }) {
             <span
               key={href}
               aria-disabled="true"
-              className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted/60"
+              title={`${label} (soon)`}
+              className="flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted/60 collapsed:justify-center"
             >
-              <Icon className="size-[18px]" aria-hidden="true" />
-              {label}
-              <span className="ml-auto rounded bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-muted">
+              <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+              <span className="truncate collapsed:sr-only">{label}</span>
+              <span className="ml-auto rounded bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-muted collapsed:hidden">
                 Soon
               </span>
             </span>
@@ -32,9 +33,10 @@ export function SidebarLinks({ pathname }: { pathname: string }) {
             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
+            title={label}
             className={cn(
               "relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition",
-              "focus-visible:outline-2 focus-visible:outline-amber",
+              "focus-visible:outline-2 focus-visible:outline-amber collapsed:justify-center",
               active
                 ? "bg-canvas text-ink"
                 : "text-muted hover:bg-canvas hover:text-ink",
@@ -46,8 +48,8 @@ export function SidebarLinks({ pathname }: { pathname: string }) {
                 aria-hidden="true"
               />
             )}
-            <Icon className="size-[18px]" aria-hidden="true" />
-            {label}
+            <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+            <span className="truncate collapsed:sr-only">{label}</span>
           </Link>
         );
       })}

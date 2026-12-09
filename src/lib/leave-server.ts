@@ -45,6 +45,8 @@ type RequestRow = {
   note: string | null;
   status: LeaveRequest["status"];
   decision_note: string | null;
+  decided_by_ai: boolean;
+  review_requested_at: string | null;
   created_at: string;
   type: { name: string; uses_balance: boolean } | null;
 };
@@ -57,7 +59,7 @@ export async function listMyRequests(
   const { data, error } = await supabase
     .from("leave_requests")
     .select(
-      "id, start_date, end_date, days, note, status, decision_note, created_at, type:leave_types (name, uses_balance)",
+      "id, start_date, end_date, days, note, status, decision_note, decided_by_ai, review_requested_at, created_at, type:leave_types (name, uses_balance)",
     )
     .eq("employee_id", employeeId)
     .order("start_date", { ascending: false })
@@ -73,6 +75,8 @@ export async function listMyRequests(
     note: r.note,
     status: r.status,
     decisionNote: r.decision_note,
+    decidedByAi: r.decided_by_ai,
+    reviewRequested: r.review_requested_at !== null,
     createdAt: r.created_at,
   }));
 }
@@ -103,6 +107,11 @@ type ApprovalRow = {
   status: LeaveRequest["status"];
   created_at: string;
   decision_note: string | null;
+  decided_by_ai: boolean;
+  ai_status: "approved" | "rejected" | "escalated" | null;
+  ai_reason: string | null;
+  review_requested_at: string | null;
+  review_comment: string | null;
   type: { name: string; uses_balance: boolean } | null;
   employee: {
     full_name: string;
@@ -113,8 +122,7 @@ type ApprovalRow = {
 
 // leave_requests points to employees twice (the person, and who decided), so we name the link to use.
 const APPROVAL_COLUMNS =
-  "id, employee_id, start_date, end_date, days, note, status, created_at, decision_note, type:leave_types (name, uses_balance), employee:employees!leave_requests_employee_id_company_id_fkey (full_name, team_id, team:teams (name))";
-
+  "id, employee_id, start_date, end_date, days, note, status, created_at, decision_note, decided_by_ai, ai_status, ai_reason, review_requested_at, review_comment, type:leave_types (name, uses_balance), employee:employees!leave_requests_employee_id_company_id_fkey (full_name, team_id, team:teams (name))";
 // Requests the logged-in manager/HR/owner can decide on. RLS limits managers to their team.
 // Their own requests are left out: nobody approves their own.
 export async function listApprovals(
@@ -192,6 +200,10 @@ export async function listApprovals(
       daysLeftAfter: r.type?.uses_balance
         ? (balances.get(`${r.employee_id}|${r.start_date.slice(0, 4)}`) ?? null)
         : null,
+      aiNote: r.ai_status === "escalated" ? r.ai_reason : null,
+      review: r.review_requested_at
+        ? { aiReason: r.ai_reason, comment: r.review_comment }
+        : null,
       overlaps: teamId
         ? overlapping
             .filter(
@@ -215,7 +227,7 @@ export async function listApprovals(
 // The last decisions the logged-in user can see (for the "Recently decided" list).
 export async function listRecentlyDecided(
   myEmployeeId: string,
-  limit = 8,
+  limit = 12,
 ): Promise<DecidedItem[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -235,6 +247,8 @@ export async function listRecentlyDecided(
     days: r.days,
     status: r.status,
     decisionNote: r.decision_note,
+    decidedByAi: r.decided_by_ai,
+    aiStatus: r.ai_status,
   }));
 }
 

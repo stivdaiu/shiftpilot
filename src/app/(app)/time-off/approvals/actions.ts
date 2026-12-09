@@ -47,3 +47,37 @@ export async function decideLeave(
   revalidatePath("/time-off", "layout");
   return { message: decision === "approve" ? "Approved." : "Rejected." };
 }
+// Change a decision ShiftPilot AI made (within 14 days). The database checks the rules again.
+export async function overrideAiDecision(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const parsed = z
+    .object({
+      requestId: z.uuid("This request was not found"),
+      approve: z.enum(["true", "false"]),
+    })
+    .safeParse({
+      requestId: formData.get("requestId"),
+      approve: formData.get("approve"),
+    });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("override_ai_decision", {
+    request: parsed.data.requestId,
+    approve: parsed.data.approve === "true",
+    reason: null,
+  });
+  if (error) {
+    if (
+      error.code === "P0001" ||
+      error.code === "P0002" ||
+      error.code === "42501"
+    )
+      return { error: error.message };
+    return { error: "Something went wrong. Please try again." };
+  }
+  revalidatePath("/time-off", "layout");
+  return { message: "Changed." };
+}

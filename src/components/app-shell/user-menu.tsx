@@ -26,15 +26,16 @@ export async function UserMenu({ compact = false }: { compact?: boolean }) {
   if (!employee) redirect("/onboarding");
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-3 collapsed:flex-col">
       <span
+        title={employee.fullName}
         className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber text-sm font-bold text-[#16223a]"
         aria-hidden="true"
       >
         {initials(employee.fullName)}
       </span>
       {!compact && (
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 collapsed:hidden">
           <p className="truncate text-sm font-semibold text-ink">
             {employee.fullName}
           </p>
@@ -60,7 +61,7 @@ export function UserMenuSkeleton() {
   return (
     <div className="flex items-center gap-3" aria-hidden="true">
       <span className="size-9 animate-pulse rounded-full bg-canvas" />
-      <span className="h-4 flex-1 animate-pulse rounded bg-canvas" />
+      <span className="h-4 flex-1 animate-pulse rounded bg-canvas collapsed:hidden" />
     </div>
   );
 }

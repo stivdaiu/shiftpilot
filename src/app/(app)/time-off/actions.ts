@@ -6,6 +6,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { leaveRequestSchema } from "@/lib/leave";
 import { getBalance } from "@/lib/leave-server";
 import type { FormState } from "@/app/(auth)/actions";
+import { decideWithAi, outcomeMessage } from "@/lib/ai/leave-decider";
 
 // Messages from the database rules (P0001) are written for people, so we show them as they are.
 function friendly(error: { code?: string; message: string }) {
@@ -68,7 +69,7 @@ export async function requestLeave(
 
   const r = parsed.data;
   const supabase = await createClient();
-  const { error } = await supabase.rpc("request_leave", {
+  const { data: requestId, error } = await supabase.rpc("request_leave", {
     leave_type: r.leaveTypeId,
     from_day: r.startDate,
     to_day: r.endDate,
@@ -76,8 +77,13 @@ export async function requestLeave(
   });
   if (error) return { error: friendly(error) };
 
-  revalidatePath("/time-off");
-  return { message: "Request sent. Your manager will see it now." };
+  // If HR turned on AI approvals, ShiftPilot AI decides now (or passes it to a person).
+  const outcome = await decideWithAi(requestId as string);
+
+  revalidatePath("/time-off", "layout");
+  return outcome?.status === "rejected"
+    ? { notice: outcomeMessage(outcome) }
+    : { message: outcomeMessage(outcome) };
 }
 
 export async function cancelLeave(
@@ -90,4 +96,22 @@ export async function cancelLeave(
   if (error) return { error: friendly(error) };
   revalidatePath("/time-off");
   return { message: "Request cancelled." };
+}
+
+// The employee asks a person to review a decision ShiftPilot AI made.
+export async function requestHumanReview(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const id = formData.get("requestId")?.toString() ?? "";
+  const comment =
+    formData.get("comment")?.toString().trim().slice(0, 500) || null;
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("request_human_review", {
+    request: id,
+    comment,
+  });
+  if (error) return { error: friendly(error) };
+  revalidatePath("/time-off", "layout");
+  return { message: "Sent to your manager for review." };
 }

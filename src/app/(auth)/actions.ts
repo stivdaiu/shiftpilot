@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 
-export type FormState = { error?: string; message?: string };
+export type FormState = { error?: string; message?: string; notice?: string };
 
 const signupSchema = z.object({
   fullName: z.string().trim().min(2, "Enter your full name"),

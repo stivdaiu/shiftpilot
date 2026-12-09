@@ -7,7 +7,10 @@ import type { LeaveProposal, PrepareResult } from "@/lib/ai/leave-tools";
 import { formatRange, plural } from "@/lib/leave";
 import { Button } from "@/components/button";
 import { cn } from "@/lib/utils";
-import { sendProposedLeave } from "@/app/(app)/time-off/assistant/actions";
+import {
+  sendProposedLeave,
+  type SendResult,
+} from "@/app/(app)/time-off/assistant/actions";
 import { useAssistant } from "./assistant-context";
 
 const SUGGESTIONS = [
@@ -219,18 +222,20 @@ function Message({ message }: { message: UIMessage }) {
   );
 }
 
-// The prepared request. Nothing is sent until the employee presses the button.
 function ProposalCard({ proposal }: { proposal: LeaveProposal }) {
-  const [state, setState] = useState<{ sent: boolean; error?: string }>({
-    sent: false,
-  });
+  const [result, setResult] = useState<SendResult | null>(null);
   const [pending, startSending] = useTransition();
+  const done = result?.ok ? result : null;
 
   return (
     <div
       className={cn(
         "rounded-xl border p-4",
-        state.sent ? "border-leaf/40 bg-leaf/5" : "border-line bg-canvas",
+        !done
+          ? "border-line bg-canvas"
+          : done.status === "rejected"
+            ? "border-amber/50 bg-amber/10"
+            : "border-leaf/40 bg-leaf/5",
       )}
     >
       <p className="text-xs font-semibold text-muted">
@@ -251,10 +256,22 @@ function ProposalCard({ proposal }: { proposal: LeaveProposal }) {
       )}
 
       <div className="mt-4">
-        {state.sent ? (
-          <p className="flex items-center gap-2 text-sm font-semibold text-leaf">
-            <Check className="size-4" aria-hidden="true" /> Sent. Your manager
-            will see it now.
+        {done ? (
+          <p
+            className={cn(
+              "flex items-start gap-2 text-sm font-semibold",
+              done.status === "rejected" ? "text-ink" : "text-leaf",
+            )}
+          >
+            {done.status === "rejected" ? (
+              <CircleAlert
+                className="mt-0.5 size-4 shrink-0 text-amber"
+                aria-hidden="true"
+              />
+            ) : (
+              <Check className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            )}
+            {done.message}
           </p>
         ) : (
           <Button
@@ -262,20 +279,17 @@ function ProposalCard({ proposal }: { proposal: LeaveProposal }) {
             size="sm"
             disabled={pending}
             onClick={() =>
-              startSending(async () => {
-                const r = await sendProposedLeave(proposal);
-                setState(
-                  r.ok ? { sent: true } : { sent: false, error: r.error },
-                );
-              })
+              startSending(async () =>
+                setResult(await sendProposedLeave(proposal)),
+              )
             }
           >
             {pending ? "Sending…" : "Send request"}
           </Button>
         )}
-        {state.error && (
+        {result && !result.ok && (
           <p role="alert" className="mt-2 text-sm text-danger">
-            {state.error}
+            {result.error}
           </p>
         )}
       </div>

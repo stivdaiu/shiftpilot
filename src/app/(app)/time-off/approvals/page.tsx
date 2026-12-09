@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Users } from "lucide-react";
+import { ArrowLeft, Sparkles, Users } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { listApprovals, listRecentlyDecided } from "@/lib/leave-server";
 import {
@@ -12,6 +12,7 @@ import {
 } from "@/lib/leave";
 import { Badge } from "@/components/badge";
 import { DecisionForm } from "./decision-form";
+import { ChangeAiDecision } from "./change-ai-decision";
 
 export default async function ApprovalsPage() {
   const me = await getCurrentEmployee();
@@ -68,20 +69,44 @@ export default async function ApprovalsPage() {
           ) : (
             <ul className="divide-y divide-line">
               {decided.map((d) => (
-                <li
-                  key={d.id}
-                  className="flex items-start justify-between gap-3 px-5 py-3"
-                >
-                  <div className="min-w-0 text-sm">
-                    <p className="font-medium text-ink">{d.employeeName}</p>
-                    <p className="type-condensed text-muted">
-                      {formatRange(d.startDate, d.endDate, true)},{" "}
-                      {plural(d.days, "day")}
-                    </p>
+                <li key={d.id} className="px-5 py-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 text-sm">
+                      <p className="font-medium text-ink">{d.employeeName}</p>
+                      <p className="type-condensed text-muted">
+                        {formatRange(d.startDate, d.endDate, true)},{" "}
+                        {plural(d.days, "day")}
+                      </p>
+                    </div>
+                    <Badge tone={LEAVE_STATUS_BADGE[d.status].tone}>
+                      {LEAVE_STATUS_BADGE[d.status].label}
+                    </Badge>
                   </div>
-                  <Badge tone={LEAVE_STATUS_BADGE[d.status].tone}>
-                    {LEAVE_STATUS_BADGE[d.status].label}
-                  </Badge>
+                  {d.decidedByAi && (
+                    <div className="mt-2 rounded-md bg-canvas px-3 py-2 text-xs text-text">
+                      <p className="flex items-center gap-1 font-semibold text-ink">
+                        <Sparkles
+                          className="size-3 text-amber"
+                          aria-hidden="true"
+                        />{" "}
+                        Decided by ShiftPilot AI
+                      </p>
+                      {d.decisionNote && (
+                        <p className="mt-0.5">{d.decisionNote}</p>
+                      )}
+                      <ChangeAiDecision
+                        requestId={d.id}
+                        approved={d.status === "approved"}
+                      />
+                    </div>
+                  )}
+                  {!d.decidedByAi &&
+                    d.aiStatus &&
+                    d.aiStatus !== "escalated" && (
+                      <p className="mt-1 text-xs text-muted">
+                        Changed by a person (the AI had {d.aiStatus} it).
+                      </p>
+                    )}
                 </li>
               ))}
             </ul>
@@ -131,6 +156,36 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
         <p className="mt-3 border-l-2 border-line pl-3 text-sm text-text">
           {item.note}
         </p>
+      )}
+
+      {item.aiNote && (
+        <p className="mt-3 flex items-start gap-2 rounded-lg bg-canvas px-3 py-2 text-sm text-text">
+          <Sparkles
+            className="mt-0.5 size-4 shrink-0 text-amber"
+            aria-hidden="true"
+          />
+          <span>
+            <strong className="font-semibold text-ink">
+              ShiftPilot AI passed this to you:
+            </strong>{" "}
+            {item.aiNote}
+          </span>
+        </p>
+      )}
+      {item.review && (
+        <div className="mt-3 rounded-lg border border-amber/50 bg-amber/10 px-3 py-2 text-sm text-text">
+          <p className="font-semibold text-ink">
+            {firstName} asked a person to review the AI’s rejection
+          </p>
+          {item.review.aiReason && (
+            <p className="mt-1">AI’s reason: {item.review.aiReason}</p>
+          )}
+          {item.review.comment && (
+            <p className="mt-1">
+              {firstName}: “{item.review.comment}”
+            </p>
+          )}
+        </div>
       )}
 
       {item.overlaps.length > 0 && (

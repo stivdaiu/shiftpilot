@@ -33,6 +33,8 @@ export type LeaveRequest = {
   note: string | null;
   status: LeaveStatus;
   decisionNote: string | null;
+  decidedByAi: boolean;
+  reviewRequested: boolean; // the employee asked a person to review an AI rejection
   createdAt: string;
 };
 
@@ -92,6 +94,8 @@ export type ApprovalItem = {
   note: string | null;
   createdAt: string;
   daysLeftAfter: number | null; // holiday days left if approved (null = doesn't use balance)
+  aiNote: string | null; // why ShiftPilot AI passed it to a person
+  review: { aiReason: string | null; comment: string | null } | null; // the employee asked for a person to review the AI's rejection
   overlaps: {
     name: string;
     startDate: string;
@@ -108,6 +112,8 @@ export type DecidedItem = {
   days: number;
   status: LeaveStatus;
   decisionNote: string | null;
+  decidedByAi: boolean; // the decision stands as ShiftPilot AI made it (can still be changed)
+  aiStatus: "approved" | "rejected" | "escalated" | null; // what the AI did, even if a person changed it later
 };
 
 // The most people from the team off on the same day, if this request is approved

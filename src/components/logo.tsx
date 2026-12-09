@@ -22,11 +22,22 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({
+  className,
+  wordmarkClassName,
+}: {
+  className?: string;
+  wordmarkClassName?: string;
+}) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
       <LogoMark />
-      <span className="text-lg font-bold tracking-tight text-ink [font-stretch:112%]">
+      <span
+        className={cn(
+          "text-lg font-bold tracking-tight text-ink [font-stretch:112%]",
+          wordmarkClassName,
+        )}
+      >
         ShiftPilot
       </span>
     </span>

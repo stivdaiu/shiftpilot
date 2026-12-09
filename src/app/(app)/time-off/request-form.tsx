@@ -23,7 +23,10 @@ export function RequestForm({
   const [state, action] = useActionState<State, FormData>(
     async (prev, formData) => {
       const result = await requestLeave(prev, formData);
-      return { ...result, sent: (prev.sent ?? 0) + (result.message ? 1 : 0) };
+      return {
+        ...result,
+        sent: (prev.sent ?? 0) + (result.message || result.notice ? 1 : 0),
+      };
     },
     {},
   );
@@ -31,7 +34,11 @@ export function RequestForm({
   return (
     <form action={action} className="flex flex-col gap-5">
       <RequestFields key={state.sent ?? 0} types={types} today={today} />
-      <FormMessage error={state.error} message={state.message} />
+      <FormMessage
+        error={state.error}
+        message={state.message}
+        notice={state.notice}
+      />
       <SubmitButton pendingText="Sending…">Send request</SubmitButton>
     </form>
   );
