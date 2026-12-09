@@ -4,6 +4,9 @@ import { io } from "next/cache";
 import { Check } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { countEmployees } from "@/lib/team-server";
+import { getBalance } from "@/lib/leave-server";
+import { aiIsConfigured } from "@/lib/ai/model";
+import { AssistantCard } from "@/components/assistant/assistant-card";
 import { formatDay, hourIn, todayIn, weekOf } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -46,7 +49,8 @@ export default async function DashboardPage() {
   const today = todayIn(tz);
   const week = weekOf(today);
   const firstName = employee.fullName.split(" ")[0];
-
+  // The balance is a nice extra on the card; if it fails, the card still shows.
+  const balance = await getBalance().catch(() => null);
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
       <header>
@@ -57,6 +61,14 @@ export default async function DashboardPage() {
           {greeting(hourIn(tz))}, {firstName}
         </h1>
       </header>
+      {aiIsConfigured() && (
+        <div className="mt-8">
+          <AssistantCard
+            daysLeft={balance?.remaining ?? null}
+            year={balance?.year ?? today.getUTCFullYear()}
+          />
+        </div>
+      )}
 
       <section
         aria-labelledby="week-heading"

@@ -1,0 +1,284 @@
+"use client";
+
+import { useEffect, useRef, useState, useTransition } from "react";
+import type { UIMessage } from "ai";
+import { ArrowUp, Check, CircleAlert, Square } from "lucide-react";
+import type { LeaveProposal, PrepareResult } from "@/lib/ai/leave-tools";
+import { formatRange, plural } from "@/lib/leave";
+import { Button } from "@/components/button";
+import { cn } from "@/lib/utils";
+import { sendProposedLeave } from "@/app/(app)/time-off/assistant/actions";
+import { useAssistant } from "./assistant-context";
+
+const SUGGESTIONS = [
+  "How many holiday days do I have left?",
+  "Can I take next Friday off?",
+  "When is the next public holiday?",
+  "What happened to my last request?",
+];
+
+// What the user sees while a tool runs, and after it finished.
+const TOOL_LABELS: Record<string, [string, string]> = {
+  get_holiday_balance: ["Checking your balance…", "Checked your balance"],
+  count_working_days: ["Counting working days…", "Counted working days"],
+  list_public_holidays: [
+    "Looking at public holidays…",
+    "Looked at public holidays",
+  ],
+  list_my_requests: ["Looking at your requests…", "Looked at your requests"],
+  check_team_availability: ["Checking who is off…", "Checked who is off"],
+  prepare_leave_request: ["Preparing your request…", "Prepared your request"],
+};
+
+// The conversation. Used in the floating panel and on the full page; both show the same chat.
+export function ChatView({ variant }: { variant: "panel" | "page" }) {
+  const { chat, busy, ask } = useAssistant();
+  const { messages, status, stop, error } = chat;
+  const [input, setInput] = useState("");
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Keep the newest message in view.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, status]);
+
+  // In the panel, start typing right away.
+  useEffect(() => {
+    if (variant === "panel") inputRef.current?.focus();
+  }, [variant]);
+
+  function send(text: string) {
+    if (!text.trim() || busy) return;
+    ask(text);
+    setInput("");
+  }
+
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 flex-col",
+        variant === "panel"
+          ? "flex-1"
+          : "h-[calc(100dvh-17rem)] min-h-[28rem] rounded-xl border border-line bg-surface",
+      )}
+    >
+      <div
+        ref={scrollRef}
+        className="flex-1 space-y-5 overflow-y-auto p-4 sm:p-5"
+        aria-live="polite"
+      >
+        {messages.length === 0 ? (
+          <div className="flex h-full flex-col justify-center">
+            <p className="type-display text-2xl text-ink">What do you need?</p>
+            <p className="mt-2 max-w-prose text-sm text-muted">
+              Ask about your holiday days or tell me which days you want off.
+              I’ll prepare the request, and you send it.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {SUGGESTIONS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => send(s)}
+                  className="rounded-full border border-line bg-canvas px-3.5 py-2 text-left text-sm text-ink hover:border-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          messages.map((m) => <Message key={m.id} message={m} />)
+        )}
+
+        {status === "submitted" && (
+          <p className="text-sm text-muted">Thinking…</p>
+        )}
+        {error && (
+          <p
+            role="alert"
+            className="flex items-center gap-2 text-sm text-danger"
+          >
+            <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+            {readError(error)}
+          </p>
+        )}
+      </div>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(input);
+        }}
+        className="flex items-end gap-2 border-t border-line p-3"
+      >
+        <label className="sr-only" htmlFor={`chat-input-${variant}`}>
+          Message
+        </label>
+        <textarea
+          id={`chat-input-${variant}`}
+          ref={inputRef}
+          rows={1}
+          maxLength={1000}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              send(input);
+            }
+          }}
+          placeholder="e.g. Can I take Friday off?"
+          className="max-h-40 min-h-11 flex-1 resize-none rounded-lg border border-line bg-canvas px-3 py-2.5 text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
+        />
+        {busy ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => stop()}
+            aria-label="Stop"
+          >
+            <Square className="size-4" aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button type="submit" disabled={!input.trim()} aria-label="Send">
+            <ArrowUp className="size-4" aria-hidden="true" />
+          </Button>
+        )}
+      </form>
+    </div>
+  );
+}
+
+// The server sends JSON errors like {"error": "..."}; show just the sentence.
+function readError(error: Error) {
+  try {
+    return (
+      (JSON.parse(error.message) as { error?: string }).error ??
+      "Something went wrong. Please try again."
+    );
+  } catch {
+    return "Something went wrong. Please try again.";
+  }
+}
+
+function Message({ message }: { message: UIMessage }) {
+  if (message.role === "user") {
+    const text = message.parts
+      .map((p) => (p.type === "text" ? p.text : ""))
+      .join("");
+    return (
+      <div className="flex justify-end">
+        <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#16223a] px-4 py-2.5 text-white">
+          {text}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex max-w-[92%] flex-col gap-2">
+      {message.parts.map((part, i) => {
+        if (part.type === "text") {
+          return (
+            <p key={i} className="whitespace-pre-wrap text-ink">
+              {part.text}
+            </p>
+          );
+        }
+        if (!part.type.startsWith("tool-")) return null;
+
+        const name = part.type.slice(5);
+        const tool = part as { state: string; output?: unknown };
+        if (
+          name === "prepare_leave_request" &&
+          tool.state === "output-available"
+        ) {
+          const result = tool.output as PrepareResult;
+          return result.ok ? (
+            <ProposalCard key={i} proposal={result.proposal} />
+          ) : null;
+        }
+        const [running, done] = TOOL_LABELS[name] ?? ["Working…", "Done"];
+        const finished =
+          tool.state === "output-available" || tool.state === "output-error";
+        return (
+          <p key={i} className="flex items-center gap-1.5 text-xs text-muted">
+            {finished ? (
+              <Check className="size-3.5 text-leaf" aria-hidden="true" />
+            ) : (
+              <span className="size-1.5 animate-pulse rounded-full bg-amber" />
+            )}
+            {finished ? done : running}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+// The prepared request. Nothing is sent until the employee presses the button.
+function ProposalCard({ proposal }: { proposal: LeaveProposal }) {
+  const [state, setState] = useState<{ sent: boolean; error?: string }>({
+    sent: false,
+  });
+  const [pending, startSending] = useTransition();
+
+  return (
+    <div
+      className={cn(
+        "rounded-xl border p-4",
+        state.sent ? "border-leaf/40 bg-leaf/5" : "border-line bg-canvas",
+      )}
+    >
+      <p className="text-xs font-semibold text-muted">
+        {proposal.leaveTypeName}
+      </p>
+      <p className="type-condensed mt-1 text-2xl font-semibold text-ink">
+        {formatRange(proposal.startDate, proposal.endDate, true)}
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        {plural(proposal.days, "working day")}
+        {proposal.remainingAfter !== null &&
+          `, ${plural(proposal.remainingAfter, "day")} left after`}
+      </p>
+      {proposal.note && (
+        <p className="mt-2 border-l-2 border-line pl-3 text-sm text-text">
+          {proposal.note}
+        </p>
+      )}
+
+      <div className="mt-4">
+        {state.sent ? (
+          <p className="flex items-center gap-2 text-sm font-semibold text-leaf">
+            <Check className="size-4" aria-hidden="true" /> Sent. Your manager
+            will see it now.
+          </p>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              startSending(async () => {
+                const r = await sendProposedLeave(proposal);
+                setState(
+                  r.ok ? { sent: true } : { sent: false, error: r.error },
+                );
+              })
+            }
+          >
+            {pending ? "Sending…" : "Send request"}
+          </Button>
+        )}
+        {state.error && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            {state.error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { CalendarDays, Inbox } from "lucide-react";
+import { CalendarDays, Inbox, Sparkles } from "lucide-react";
 import { io } from "next/cache";
 import { getCurrentEmployee } from "@/lib/auth";
 import {
@@ -56,6 +56,13 @@ export default async function TimeOffPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            href="/time-off/assistant"
+            className={buttonClasses({ variant: "secondary" })}
+          >
+            <Sparkles className="size-4" aria-hidden="true" />
+            Ask the assistant
+          </Link>
           <Link
             href="/time-off/calendar"
             className={buttonClasses({ variant: "secondary" })}
