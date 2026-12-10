@@ -12,7 +12,9 @@ import { listLeaveTypes } from "@/lib/leave-server";
 import { todayIn } from "@/lib/dates";
 import { aiIsConfigured, chatModel } from "@/lib/ai/model";
 import { leaveTools } from "@/lib/ai/leave-tools";
-import { leaveInstructions } from "@/lib/ai/leave-prompt";
+import { policyTools } from "@/lib/ai/policy-tools";
+import { assistantInstructions } from "@/lib/ai/assistant-prompt";
+import { routeMessage, transcriptFor } from "@/lib/ai/router";
 import { allowRequest } from "@/lib/ai/rate-limit";
 
 export const maxDuration = 30;
@@ -59,12 +61,18 @@ export async function POST(req: Request) {
     );
   }
 
+  // 1. The supervisor picks the agent: time off, handbook (policy), both, or neither.
+  const route = await routeMessage(chatModel(), transcriptFor(messages));
+  const timeOff = route === "time_off" || route === "both";
+  const policy = route === "policy" || route === "both";
+
+  // 2. That agent answers, with only its own tools.
   const today = todayIn(me.company.timezone).toISOString().slice(0, 10);
-  const types = await listLeaveTypes();
+  const types = timeOff ? await listLeaveTypes() : [];
 
   const result = streamText({
     model: chatModel(),
-    instructions: leaveInstructions({
+    instructions: assistantInstructions(route, {
       name: me.fullName,
       role: me.role,
       company: me.company.name,
@@ -75,8 +83,11 @@ export async function POST(req: Request) {
       }).format(new Date(today + "T00:00:00Z")),
       leaveTypes: types.map((t) => t.name),
     }),
-    messages: await convertToModelMessages(messages),
-    tools: leaveTools(me),
+    messages: await convertToModelMessages(textOnly(messages)),
+    tools: {
+      ...(timeOff ? leaveTools(me) : {}),
+      ...(policy ? policyTools() : {}),
+    },
     stopWhen: isStepCount(6), // at most 6 model/tool rounds per message
     maxOutputTokens: 800,
   });
@@ -84,4 +95,13 @@ export async function POST(req: Request) {
   return createUIMessageStreamResponse({
     stream: toUIMessageStream({ stream: result.stream }),
   });
+}
+
+// Earlier turns are sent as text only. Each message can go to a different agent, and the AI
+// provider refuses old tool calls for tools the current agent doesn't have. The answers
+// themselves already say what the tools found. (It also keeps the prompt smaller.)
+function textOnly(messages: UIMessage[]): UIMessage[] {
+  return messages
+    .map((m) => ({ ...m, parts: m.parts.filter((p) => p.type === "text") }))
+    .filter((m) => m.parts.length > 0);
 }

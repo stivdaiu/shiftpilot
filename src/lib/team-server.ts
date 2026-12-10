@@ -80,3 +80,39 @@ export async function countEmployees(): Promise<number> {
   if (error) throw new Error(error.message);
   return count ?? 0;
 }
+
+export type TeamMember = {
+  id: string;
+  fullName: string;
+  jobTitle: string | null;
+  role: Employee["role"];
+  teamName: string | null;
+  isMe: boolean;
+  offToday: boolean;
+};
+
+// For employees: the people in their own team, with only what a colleague may see.
+export async function listMyTeam(): Promise<TeamMember[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("my_team_members");
+  if (error) throw new Error(error.message);
+  return (
+    data as {
+      id: string;
+      full_name: string;
+      job_title: string | null;
+      role: Employee["role"];
+      team_name: string | null;
+      is_me: boolean;
+      off_today: boolean;
+    }[]
+  ).map((m) => ({
+    id: m.id,
+    fullName: m.full_name,
+    jobTitle: m.job_title,
+    role: m.role,
+    teamName: m.team_name,
+    isMe: m.is_me,
+    offToday: m.off_today,
+  }));
+}

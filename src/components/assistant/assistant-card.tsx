@@ -9,7 +9,7 @@ import { useAssistant } from "./assistant-context";
 const QUICK_QUESTIONS = [
   "How many days do I have left?",
   "Can I take next Friday off?",
-  "When is the next public holiday?",
+  "Do I need a doctor's note when I'm sick?",
 ];
 
 // The assistant on the dashboard: type here and the chat opens beside the page with the answer.
@@ -40,8 +40,8 @@ export function AssistantCard({
             ShiftPilot Assistant
           </h2>
           <p className="mt-2 max-w-md text-sm text-white/70">
-            Ask about your holiday days or tell it which days you want off. It
-            prepares the request, you send it.
+            Ask about your holiday days, ask for time off, or ask about the
+            company’s rules. It prepares requests, you send them.
           </p>
         </div>
         {daysLeft !== null && (

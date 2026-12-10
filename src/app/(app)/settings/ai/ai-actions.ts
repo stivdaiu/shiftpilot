@@ -85,7 +85,7 @@ export async function saveAiSettings(
       error: "Saved the settings, but not the leave types. Please try again.",
     };
 
-  revalidatePath("/settings");
+  revalidatePath("/settings/company");
   return {
     message: s.enabled
       ? "Saved. ShiftPilot AI now decides new requests."

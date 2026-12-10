@@ -22,3 +22,7 @@ export function aiIsConfigured() {
       : process.env.ANTHROPIC_API_KEY,
   );
 }
+
+export const EMBEDDING_MODEL = "text-embedding-3-small"; // 1536 numbers per text
+export const embeddingModel = () => openai.embeddingModel(EMBEDDING_MODEL);
+export const embeddingsConfigured = () => Boolean(process.env.OPENAI_API_KEY);

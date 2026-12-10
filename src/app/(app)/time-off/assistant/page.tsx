@@ -16,8 +16,8 @@ export default function AssistantPage() {
       <header className="mt-3">
         <h1 className="type-display text-3xl">ShiftPilot Assistant</h1>
         <p className="mt-2 text-muted">
-          It reads your real balance and calendar. It can prepare a request, but
-          only you can send it.
+          It reads your real balance, the team calendar and the company
+          handbook. It can prepare a request, but only you can send it.
         </p>
       </header>
 

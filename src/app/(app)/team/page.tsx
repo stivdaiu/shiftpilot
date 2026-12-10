@@ -3,25 +3,16 @@ import { redirect } from "next/navigation";
 import { FileSpreadsheet, UserPlus } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
-import { listEmployees } from "@/lib/team-server";
+import { listEmployees, listMyTeam } from "@/lib/team-server";
 import { buttonClasses } from "@/components/button";
 import { TeamTable } from "./team-table";
+import { MyTeam } from "./my-team";
 
 export default async function TeamPage() {
   const me = await getCurrentEmployee();
   if (!me) redirect("/onboarding");
 
-  if (me.role === "employee") {
-    return (
-      <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
-        <h1 className="type-display text-3xl">Team</h1>
-        <p className="mt-2 text-muted">
-          Only owners, HR and managers can see the team list.
-        </p>
-      </div>
-    );
-  }
-
+  if (me.role === "employee") return <MyTeam members={await listMyTeam()} />;
   const [employees, settings] = await Promise.all([
     listEmployees(),
     getCompanySettings(me.company.id),

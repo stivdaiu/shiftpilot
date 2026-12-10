@@ -50,3 +50,32 @@ export const aiApprovalsReady = () =>
       ? process.env.OPENAI_API_KEY
       : process.env.ANTHROPIC_API_KEY,
   );
+
+export type AiStats = {
+  approved: number;
+  rejected: number;
+  escalated: number;
+  changed: number;
+};
+
+// What ShiftPilot AI did in the last `days` days. Owner/HR see every request (RLS).
+// The page calls io() first, because the result depends on the current time.
+export async function getAiStats(days = 30): Promise<AiStats> {
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("leave_requests")
+    .select("ai_status, decided_by_ai")
+    .not("ai_status", "is", null)
+    .gte("ai_decided_at", since);
+  if (error) throw new Error(error.message);
+  const stats: AiStats = { approved: 0, rejected: 0, escalated: 0, changed: 0 };
+  for (const r of data) {
+    if (r.ai_status === "escalated") stats.escalated++;
+    else if (!r.decided_by_ai)
+      stats.changed++; // a person changed it, or the employee asked for a review
+    else if (r.ai_status === "approved") stats.approved++;
+    else stats.rejected++;
+  }
+  return stats;
+}

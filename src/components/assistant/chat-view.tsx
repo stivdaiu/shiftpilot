@@ -2,8 +2,12 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import type { UIMessage } from "ai";
-import { ArrowUp, Check, CircleAlert, Square } from "lucide-react";
+import { ArrowUp, BookOpen, Check, CircleAlert, Square } from "lucide-react";
 import type { LeaveProposal, PrepareResult } from "@/lib/ai/leave-tools";
+import type {
+  HandbookSource,
+  SearchHandbookResult,
+} from "@/lib/ai/policy-tools";
 import { formatRange, plural } from "@/lib/leave";
 import { Button } from "@/components/button";
 import { cn } from "@/lib/utils";
@@ -16,8 +20,8 @@ import { useAssistant } from "./assistant-context";
 const SUGGESTIONS = [
   "How many holiday days do I have left?",
   "Can I take next Friday off?",
-  "When is the next public holiday?",
-  "What happened to my last request?",
+  "Do I need a doctor's note when I'm sick?",
+  "Is overtime paid extra?",
 ];
 
 // What the user sees while a tool runs, and after it finished.
@@ -31,6 +35,7 @@ const TOOL_LABELS: Record<string, [string, string]> = {
   list_my_requests: ["Looking at your requests…", "Looked at your requests"],
   check_team_availability: ["Checking who is off…", "Checked who is off"],
   prepare_leave_request: ["Preparing your request…", "Prepared your request"],
+  search_handbook: ["Reading the handbook…", "Read the handbook"],
 };
 
 // The conversation. Used in the floating panel and on the full page; both show the same chat.
@@ -76,8 +81,9 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
           <div className="flex h-full flex-col justify-center">
             <p className="type-display text-2xl text-ink">What do you need?</p>
             <p className="mt-2 max-w-prose text-sm text-muted">
-              Ask about your holiday days or tell me which days you want off.
-              I’ll prepare the request, and you send it.
+              Ask about your holiday days, tell me which days you want off, or
+              ask about the company’s rules. I prepare requests, and you send
+              them.
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               {SUGGESTIONS.map((s) => (
@@ -181,13 +187,38 @@ function Message({ message }: { message: UIMessage }) {
     );
   }
 
+  // Handbook sections found in this answer, by ref (S1, S2…). The answer cites them as [S1].
+  const found = new Map<string, HandbookSource>();
+  for (const part of message.parts) {
+    const tool = part as {
+      type: string;
+      state?: string;
+      output?: SearchHandbookResult;
+    };
+    if (
+      tool.type === "tool-search_handbook" &&
+      tool.state === "output-available"
+    ) {
+      for (const source of tool.output?.sources ?? [])
+        found.set(source.ref, source);
+    }
+  }
+  // Number the cited sections 1, 2, 3… in the order the answer first uses them.
+  const cited: HandbookSource[] = [];
+  const numberOf = (ref: string) => {
+    const source = found.get(ref);
+    if (!source) return null; // a ref the search didn't return is never shown as a source
+    if (!cited.includes(source)) cited.push(source);
+    return cited.indexOf(source) + 1;
+  };
+
   return (
     <div className="flex max-w-[92%] flex-col gap-2">
       {message.parts.map((part, i) => {
         if (part.type === "text") {
           return (
             <p key={i} className="whitespace-pre-wrap text-ink">
-              {part.text}
+              {withCitations(part.text, numberOf)}
             </p>
           );
         }
@@ -218,6 +249,72 @@ function Message({ message }: { message: UIMessage }) {
           </p>
         );
       })}
+      {cited.length > 0 && <Sources sources={cited} />}
+    </div>
+  );
+}
+
+// "…a doctor's note [S1]." -> "…a doctor's note ¹." with a small numbered marker.
+// Refs are numbered while rendering, so the list under the answer uses the same numbers.
+function withCitations(text: string, numberOf: (ref: string) => number | null) {
+  const pieces = text
+    .replace(/\s+(\[S\d)/g, "$1")
+    .split(/(\[S\d+(?:\s*,\s*S\d+)*\])/g);
+  return pieces.map((piece, i) => {
+    if (!/^\[S\d/.test(piece)) return piece;
+    const numbers = [
+      ...new Set(
+        piece
+          .match(/S\d+/g)!
+          .map(numberOf)
+          .filter((n): n is number => n !== null),
+      ),
+    ];
+    return numbers.map((n) => (
+      <sup
+        key={`${i}-${n}`}
+        className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-ink"
+      >
+        <span className="sr-only">source </span>
+        {n}
+      </sup>
+    ));
+  });
+}
+
+// The handbook sections the answer used. Open one to read the exact text.
+function Sources({ sources }: { sources: HandbookSource[] }) {
+  return (
+    <div className="mt-1 flex flex-col gap-1.5">
+      <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+        <BookOpen className="size-3.5" aria-hidden="true" />
+        From the handbook
+      </p>
+      {sources.map((s, i) => (
+        <details
+          key={s.ref}
+          className="group rounded-lg border border-line bg-canvas text-sm"
+        >
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 [&::-webkit-details-marker]:hidden">
+            <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-amber/20 text-[11px] font-bold text-ink">
+              {i + 1}
+            </span>
+            <span className="truncate font-semibold text-ink">
+              {s.section ?? "No heading"}
+            </span>
+            <span className="truncate text-muted">{s.document}</span>
+            <span className="ml-auto shrink-0 text-xs text-muted group-open:hidden">
+              Show
+            </span>
+            <span className="ml-auto hidden shrink-0 text-xs text-muted group-open:inline">
+              Hide
+            </span>
+          </summary>
+          <blockquote className="border-t border-line px-3 py-2.5 text-text">
+            {s.text}
+          </blockquote>
+        </details>
+      ))}
     </div>
   );
 }
