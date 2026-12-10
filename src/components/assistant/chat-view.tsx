@@ -1,8 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import type { UIMessage } from "ai";
-import { ArrowUp, BookOpen, Check, CircleAlert, Square } from "lucide-react";
+import {
+  ArrowUp,
+  BookOpen,
+  Check,
+  CircleAlert,
+  Plus,
+  Square,
+} from "lucide-react";
 import type { LeaveProposal, PrepareResult } from "@/lib/ai/leave-tools";
 import type {
   HandbookSource,
@@ -40,7 +48,7 @@ const TOOL_LABELS: Record<string, [string, string]> = {
 
 // The conversation. Used in the floating panel and on the full page; both show the same chat.
 export function ChatView({ variant }: { variant: "panel" | "page" }) {
-  const { chat, busy, ask } = useAssistant();
+  const { chat, busy, ask, newChat, pastIds } = useAssistant();
   const { messages, status, stop, error } = chat;
   const [input, setInput] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -99,7 +107,9 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
             </div>
           </div>
         ) : (
-          messages.map((m) => <Message key={m.id} message={m} />)
+          messages.map((m) => (
+            <Message key={m.id} message={m} past={pastIds.has(m.id)} />
+          ))
         )}
 
         {status === "submitted" && (
@@ -115,6 +125,20 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
           </p>
         )}
       </div>
+
+      {messages.length > 0 && (
+        <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-1.5 text-xs text-muted">
+          <span>Only you can see this chat. It’s kept for 30 days.</span>
+          <button
+            type="button"
+            onClick={newChat}
+            className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-semibold text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            New chat
+          </button>
+        </div>
+      )}
 
       <form
         onSubmit={(e) => {
@@ -173,7 +197,7 @@ function readError(error: Error) {
   }
 }
 
-function Message({ message }: { message: UIMessage }) {
+function Message({ message, past }: { message: UIMessage; past: boolean }) {
   if (message.role === "user") {
     const text = message.parts
       .map((p) => (p.type === "text" ? p.text : ""))
@@ -232,7 +256,7 @@ function Message({ message }: { message: UIMessage }) {
         ) {
           const result = tool.output as PrepareResult;
           return result.ok ? (
-            <ProposalCard key={i} proposal={result.proposal} />
+            <ProposalCard key={i} proposal={result.proposal} past={past} />
           ) : null;
         }
         const [running, done] = TOOL_LABELS[name] ?? ["Working…", "Done"];
@@ -319,7 +343,15 @@ function Sources({ sources }: { sources: HandbookSource[] }) {
   );
 }
 
-function ProposalCard({ proposal }: { proposal: LeaveProposal }) {
+// The prepared request. Nothing is sent until the employee presses the button.
+// A card from an earlier visit (past) has no button: whether it was sent is on the Time off page.
+function ProposalCard({
+  proposal,
+  past,
+}: {
+  proposal: LeaveProposal;
+  past: boolean;
+}) {
   const [result, setResult] = useState<SendResult | null>(null);
   const [pending, startSending] = useTransition();
   const done = result?.ok ? result : null;
@@ -353,7 +385,18 @@ function ProposalCard({ proposal }: { proposal: LeaveProposal }) {
       )}
 
       <div className="mt-4">
-        {done ? (
+        {past && !done ? (
+          <p className="text-sm text-muted">
+            Prepared earlier. See{" "}
+            <Link
+              href="/time-off"
+              className="font-semibold text-ink underline underline-offset-2"
+            >
+              Time off
+            </Link>{" "}
+            to check if it was sent.
+          </p>
+        ) : done ? (
           <p
             className={cn(
               "flex items-start gap-2 text-sm font-semibold",

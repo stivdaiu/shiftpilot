@@ -1,4 +1,3 @@
-import "server-only";
 import type { Route } from "@/lib/ai/router";
 
 type Context = {

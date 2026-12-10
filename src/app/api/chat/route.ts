@@ -1,11 +1,13 @@
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  generateId,
   isStepCount,
   streamText,
   toUIMessageStream,
   type UIMessage,
 } from "ai";
+import { z } from "zod";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { listLeaveTypes } from "@/lib/leave-server";
@@ -15,12 +17,28 @@ import { leaveTools } from "@/lib/ai/leave-tools";
 import { policyTools } from "@/lib/ai/policy-tools";
 import { assistantInstructions } from "@/lib/ai/assistant-prompt";
 import { routeMessage, transcriptFor } from "@/lib/ai/router";
-import { allowRequest } from "@/lib/ai/rate-limit";
+import {
+  allowRequest,
+  deleteOldMessages,
+  loadConversation,
+  saveMessage,
+} from "@/lib/ai/history";
 
 export const maxDuration = 30;
 
 const MAX_MESSAGES = 20; // only the last 20 messages are sent to the model
 const MAX_CHARS = 1000; // per user message
+
+// The browser sends only the NEW message and the conversation id. The earlier messages are
+// read from the database, so nobody can slip fake "assistant" messages into the conversation.
+const bodySchema = z.object({
+  conversationId: z.uuid(),
+  message: z.object({
+    id: z.string().min(1).max(100),
+    role: z.literal("user"),
+    parts: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+  }),
+});
 
 export async function POST(req: Request) {
   // An API answers with an error code instead of redirecting to the login page.
@@ -37,29 +55,48 @@ export async function POST(req: Request) {
       { error: "The assistant isn't set up yet (missing API key)." },
       { status: 503 },
     );
-  if (!allowRequest(me.id)) {
+
+  const body = bodySchema.safeParse(await req.json().catch(() => null));
+  if (!body.success)
+    return Response.json({ error: "Write a message first." }, { status: 400 });
+  const { conversationId } = body.data;
+  const text = body.data.message.parts
+    .map((p) => (p.type === "text" ? (p.text ?? "") : ""))
+    .join("")
+    .trim();
+  if (!text)
+    return Response.json({ error: "Write a message first." }, { status: 400 });
+  if (text.length > MAX_CHARS) {
+    return Response.json(
+      { error: `Messages can be at most ${MAX_CHARS} characters.` },
+      { status: 400 },
+    );
+  }
+  if (!(await allowRequest())) {
     return Response.json(
       { error: "Too many messages. Please wait a few minutes." },
       { status: 429 },
     );
   }
 
-  const body = (await req.json().catch(() => null)) as {
-    messages?: UIMessage[];
-  } | null;
-  const messages = (body?.messages ?? []).slice(-MAX_MESSAGES);
-  const last = messages.at(-1);
-  const lastText =
-    last?.parts.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "";
-  if (!last || last.role !== "user" || !lastText.trim()) {
-    return Response.json({ error: "Write a message first." }, { status: 400 });
-  }
-  if (lastText.length > MAX_CHARS) {
+  // Save the question first, then add it to the conversation from the database.
+  const question: UIMessage = {
+    id: body.data.message.id,
+    role: "user",
+    parts: [{ type: "text", text }],
+  };
+  try {
+    await saveMessage(me, conversationId, question);
+  } catch {
     return Response.json(
-      { error: `Messages can be at most ${MAX_CHARS} characters.` },
-      { status: 400 },
+      { error: "Couldn't save your message. Please try again." },
+      { status: 500 },
     );
   }
+  const history = await loadConversation(conversationId, MAX_MESSAGES);
+  const messages = history.some((m) => m.id === question.id)
+    ? history
+    : [...history, question];
 
   // 1. The supervisor picks the agent: time off, handbook (policy), both, or neither.
   const route = await routeMessage(chatModel(), transcriptFor(messages));
@@ -93,7 +130,23 @@ export async function POST(req: Request) {
   });
 
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      originalMessages: messages,
+      generateMessageId: generateId,
+      // 3. Save the answer (with its tool results and sources) when it's complete.
+      onEnd: async ({ messages: all }) => {
+        const answer = all.at(-1);
+        if (!answer || answer.role !== "assistant" || answer.parts.length === 0)
+          return;
+        try {
+          await saveMessage(me, conversationId, answer, route);
+          await deleteOldMessages();
+        } catch {
+          // The user already has the answer on screen; it just won't be in the history.
+        }
+      },
+    }),
   });
 }
 

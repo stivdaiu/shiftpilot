@@ -7,7 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "eval:approvals": "tsx --env-file=.env.local evals/run-approval-evals.ts"
+    "eval:approvals": "tsx --env-file=.env.local evals/run-approval-evals.ts",
+    "eval:routing": "tsx --env-file=.env.local evals/run-route-evals.ts",
+    "eval:policy": "tsx --env-file=.env.local evals/run-policy-evals.ts",
+    "evals": "npm run eval:approvals && npm run eval:routing && npm run eval:policy"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.115",

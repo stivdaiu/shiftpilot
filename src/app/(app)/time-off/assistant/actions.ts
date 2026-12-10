@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import type { UIMessage } from "ai";
 import { decideWithAi, outcomeMessage } from "@/lib/ai/leave-decider";
+import { loadConversation, loadLatestConversation } from "@/lib/ai/history";
 
 const proposalSchema = z.object({
   leaveTypeId: z.uuid(),
@@ -51,4 +53,22 @@ export async function sendProposedLeave(input: unknown): Promise<SendResult> {
     status: outcome?.status ?? "pending",
     message: outcomeMessage(outcome),
   };
+}
+
+// The assistant opens with the conversation this browser was in (after "New chat" that can be
+// a new, empty one), or else the user's latest. Only their own messages, last 30 days.
+export async function loadAssistantHistory(
+  current?: string | null,
+): Promise<{ conversationId: string | null; messages: UIMessage[] }> {
+  try {
+    const id = z.uuid().safeParse(current);
+    if (id.success)
+      return {
+        conversationId: id.data,
+        messages: await loadConversation(id.data),
+      };
+    return await loadLatestConversation();
+  } catch {
+    return { conversationId: null, messages: [] };
+  }
 }
