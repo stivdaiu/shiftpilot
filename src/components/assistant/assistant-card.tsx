@@ -12,13 +12,22 @@ const QUICK_QUESTIONS = [
   "Do I need a doctor's note when I'm sick?",
 ];
 
+// The owner has no holiday balance and doesn't ask for time off, so other questions fit.
+const OWNER_QUESTIONS = [
+  "Who is off this week?",
+  "When is the next public holiday?",
+  "Is overtime paid extra?",
+];
+
 // The assistant on the dashboard: type here and the chat opens beside the page with the answer.
 export function AssistantCard({
   daysLeft,
   year,
+  owner = false,
 }: {
   daysLeft: number | null;
   year: number;
+  owner?: boolean;
 }) {
   const { open, busy } = useAssistant();
   const [question, setQuestion] = useState("");
@@ -40,8 +49,9 @@ export function AssistantCard({
             ShiftPilot Assistant
           </h2>
           <p className="mt-2 max-w-md text-sm text-white/70">
-            Ask about your holiday days, ask for time off, or ask about the
-            company’s rules. It prepares requests, you send them.
+            {owner
+              ? "Ask who is off, about public holidays, or about the company’s rules."
+              : "Ask about your holiday days, ask for time off, or ask about the company’s rules. It prepares requests, you send them."}
           </p>
         </div>
         {daysLeft !== null && (
@@ -74,7 +84,11 @@ export function AssistantCard({
           onChange={(e) => setQuestion(e.target.value)}
           maxLength={1000}
           autoComplete="off"
-          placeholder="e.g. Can I take 28–31 December off?"
+          placeholder={
+            owner
+              ? "e.g. Who is off next week?"
+              : "e.g. Can I take 28–31 December off?"
+          }
           className="h-11 min-w-0 flex-1 rounded-lg border border-white/15 bg-white/10 px-3 text-white placeholder:text-white/50 focus:border-amber focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
         />
         <button
@@ -88,7 +102,7 @@ export function AssistantCard({
       </form>
 
       <ul className="mt-3 flex flex-wrap gap-2">
-        {QUICK_QUESTIONS.map((q) => (
+        {(owner ? OWNER_QUESTIONS : QUICK_QUESTIONS).map((q) => (
           <li key={q}>
             <button
               type="button"

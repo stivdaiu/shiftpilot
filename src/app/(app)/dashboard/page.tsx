@@ -49,8 +49,9 @@ export default async function DashboardPage() {
   const today = todayIn(tz);
   const week = weekOf(today);
   const firstName = employee.fullName.split(" ")[0];
-  // The balance is a nice extra on the card; if it fails, the card still shows.
-  const balance = await getBalance().catch(() => null);
+  // The owner has no holiday balance (they mark days off instead).
+  const isOwner = employee.role === "owner";
+  const balance = isOwner ? null : await getBalance().catch(() => null);
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
       <header>
@@ -66,6 +67,7 @@ export default async function DashboardPage() {
           <AssistantCard
             daysLeft={balance?.remaining ?? null}
             year={balance?.year ?? today.getUTCFullYear()}
+            owner={isOwner}
           />
         </div>
       )}

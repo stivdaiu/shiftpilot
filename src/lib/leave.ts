@@ -15,6 +15,25 @@ export const LEAVE_STATUS_BADGE: Record<
 
 export type LeaveType = { id: string; name: string; usesBalance: boolean };
 
+// The leave types screen (owner/HR): every type, hidden ones too, with how often it's used.
+export type LeaveTypeDetails = LeaveType & {
+  aiDecides: boolean;
+  isActive: boolean;
+  sortOrder: number;
+  requestsThisYear: number; // waiting or approved requests this year
+};
+
+// Days left for one person, for the "Team" tab (owner/HR: everyone; manager: their team).
+export type TeamBalance = {
+  id: string;
+  name: string;
+  team: string | null;
+  entitlement: number;
+  used: number;
+  pending: number;
+  remaining: number;
+};
+
 export type Balance = {
   year: number;
   entitlement: number;

@@ -122,7 +122,7 @@ export async function POST(req: Request) {
     }),
     messages: await convertToModelMessages(textOnly(messages)),
     tools: {
-      ...(timeOff ? leaveTools(me) : {}),
+      ...(timeOff ? timeOffTools(me) : {}),
       ...(policy ? policyTools() : {}),
     },
     stopWhen: isStepCount(6), // at most 6 model/tool rounds per message
@@ -157,4 +157,14 @@ function textOnly(messages: UIMessage[]): UIMessage[] {
   return messages
     .map((m) => ({ ...m, parts: m.parts.filter((p) => p.type === "text") }))
     .filter((m) => m.parts.length > 0);
+}
+
+// The owner doesn't ask for time off or have a balance, so those two tools are left out.
+const OWNER_HIDDEN = new Set(["prepare_leave_request", "get_holiday_balance"]);
+function timeOffTools(me: Parameters<typeof leaveTools>[0] & { role: string }) {
+  const tools = leaveTools(me);
+  if (me.role !== "owner") return tools;
+  return Object.fromEntries(
+    Object.entries(tools).filter(([name]) => !OWNER_HIDDEN.has(name)),
+  );
 }

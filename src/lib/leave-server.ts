@@ -1,6 +1,8 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import type {
+  LeaveTypeDetails,
+  TeamBalance,
   ApprovalItem,
   Balance,
   DecidedItem,
@@ -37,6 +39,91 @@ export async function listLeaveTypes(): Promise<LeaveType[]> {
   }));
 }
 
+// All leave types (hidden too), for the leave types screen. Owner/HR see every request in the
+// company (RLS), so the "used this year" counts are company-wide.
+export async function listAllLeaveTypes(
+  year: number,
+): Promise<LeaveTypeDetails[]> {
+  const supabase = await createClient();
+  const [types, used] = await Promise.all([
+    supabase
+      .from("leave_types")
+      .select("id, name, uses_balance, ai_decides, is_active, sort_order")
+      .eq("is_system", false) // the owner's built-in "day off" type isn't edited here
+      .order("sort_order")
+      .order("name"),
+    supabase
+      .from("leave_requests")
+      .select("leave_type_id")
+      .in("status", ["pending", "approved"])
+      .gte("start_date", `${year}-01-01`)
+      .lte("start_date", `${year}-12-31`),
+  ]);
+  if (types.error) throw new Error(types.error.message);
+  const counts = new Map<string, number>();
+  for (const r of used.data ?? [])
+    counts.set(r.leave_type_id, (counts.get(r.leave_type_id) ?? 0) + 1);
+  return types.data.map((t) => ({
+    id: t.id,
+    name: t.name,
+    usesBalance: t.uses_balance,
+    aiDecides: t.ai_decides,
+    isActive: t.is_active,
+    sortOrder: t.sort_order,
+    requestsThisYear: counts.get(t.id) ?? 0,
+  }));
+}
+
+// The person's full yearly days and start date, to explain a smaller first-year balance.
+export async function getYearlyAllowance(
+  employeeId: string,
+): Promise<{ fullDays: number; startDate: string | null } | null> {
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("employees")
+    .select(
+      "annual_leave_days, start_date, company:companies (annual_leave_days)",
+    )
+    .eq("id", employeeId)
+    .maybeSingle();
+  if (!data) return null;
+  const company = data.company as unknown as {
+    annual_leave_days: number;
+  } | null;
+  return {
+    fullDays: data.annual_leave_days ?? company?.annual_leave_days ?? 20,
+    startDate: data.start_date,
+  };
+}
+
+// Days left for each person the user may see (the "Team" tab). The owner isn't listed:
+// the owner has no holiday balance.
+export async function getTeamBalances(year: number): Promise<TeamBalance[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("team_balances", {
+    for_year: year,
+  });
+  if (error) throw new Error(error.message);
+  return (
+    data as {
+      employee_id: string;
+      full_name: string;
+      team_name: string | null;
+      entitlement: number;
+      used: number;
+      pending: number;
+      remaining: number;
+    }[]
+  ).map((b) => ({
+    id: b.employee_id,
+    name: b.full_name,
+    team: b.team_name,
+    entitlement: b.entitlement,
+    used: b.used,
+    pending: b.pending,
+    remaining: b.remaining,
+  }));
+}
 type RequestRow = {
   id: string;
   start_date: string;

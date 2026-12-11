@@ -115,3 +115,32 @@ export async function requestHumanReview(
   revalidatePath("/time-off", "layout");
   return { message: "Sent to your manager for review." };
 }
+
+// The owner marks days off: approved right away, no balance, visible to everyone on the calendar.
+export async function markDaysOff(
+  _prev: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  const me = await getCurrentEmployee();
+  if (!me || me.role !== "owner")
+    return { error: "Only the owner can mark days off." };
+  const from = formData.get("startDate")?.toString() ?? "";
+  const to = formData.get("endDate")?.toString() || from;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to))
+    return { error: "Choose the first and last day." };
+
+  const supabase = await createClient();
+  const { data: id, error } = await supabase.rpc("mark_days_off", {
+    from_day: from,
+    to_day: to,
+    day_note: formData.get("note")?.toString().trim().slice(0, 500) || null,
+  });
+  if (error || !id)
+    return {
+      error: error ? friendly(error) : "Couldn't save. Please try again.",
+    };
+  revalidatePath("/time-off", "layout");
+  return {
+    message: "Marked as off. Everyone can see it on the team calendar.",
+  };
+}
