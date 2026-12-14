@@ -3,21 +3,32 @@ import { redirect } from "next/navigation";
 import { FileSpreadsheet, UserPlus } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
-import { listEmployees, listMyTeam } from "@/lib/team-server";
+import { listEmployees, listMyTeam, listTeams } from "@/lib/team-server";
 import { buttonClasses } from "@/components/button";
+import { cn } from "@/lib/utils";
 import { TeamTable } from "./team-table";
 import { MyTeam } from "./my-team";
+import { TeamsSection } from "./teams-section";
 
-export default async function TeamPage() {
+type Props = { searchParams: Promise<{ tab?: string; team?: string }> };
+
+// Two tabs for owner/HR: "People" (the list, filtered by team) and "Teams" (add, rename, delete).
+export default async function TeamPage({ searchParams }: Props) {
   const me = await getCurrentEmployee();
   if (!me) redirect("/onboarding");
 
+  // Employees see the people in their own team (read-only).
   if (me.role === "employee") return <MyTeam members={await listMyTeam()} />;
-  const [employees, settings] = await Promise.all([
+
+  const canManage = me.role === "owner" || me.role === "hr";
+  const { tab: askedTab, team } = await searchParams;
+  const tab = canManage && askedTab === "teams" ? "teams" : "people";
+
+  const [employees, settings, teams] = await Promise.all([
     listEmployees(),
     getCompanySettings(me.company.id),
+    canManage ? listTeams() : Promise.resolve([]),
   ]);
-  const canManage = me.role === "owner" || me.role === "hr";
   const invited = employees.filter((e) => e.status === "invited").length;
 
   return (
@@ -27,6 +38,8 @@ export default async function TeamPage() {
           <h1 className="type-display text-3xl">Team</h1>
           <p className="mt-2 text-muted">
             {employees.length} {employees.length === 1 ? "person" : "people"}
+            {canManage &&
+              `, ${teams.length} ${teams.length === 1 ? "team" : "teams"}`}
             {invited > 0 && `, ${invited} still to join`}
             {me.role === "manager" && ". You see yourself and your team."}
           </p>
@@ -48,12 +61,61 @@ export default async function TeamPage() {
         )}
       </header>
 
-      <div className="mt-8">
-        <TeamTable
-          employees={employees}
-          companyLeaveDays={settings.annualLeaveDays}
-        />
+      {canManage && (
+        <nav
+          aria-label="Team views"
+          className="mt-6 flex gap-1 border-b border-line"
+        >
+          <Tab href="/team" active={tab === "people"}>
+            People
+          </Tab>
+          <Tab href="/team?tab=teams" active={tab === "teams"}>
+            Teams
+            <span className="rounded-full bg-canvas px-2 text-xs text-muted">
+              {teams.length}
+            </span>
+          </Tab>
+        </nav>
+      )}
+
+      <div className="mt-6">
+        {tab === "teams" ? (
+          <TeamsSection teams={teams} />
+        ) : (
+          // `key` resets the filter when you come from the Teams tab with another team.
+          <TeamTable
+            key={team ?? "all"}
+            employees={employees}
+            companyLeaveDays={settings.annualLeaveDays}
+            initialTeam={team}
+          />
+        )}
       </div>
     </div>
+  );
+}
+
+function Tab({
+  href,
+  active,
+  children,
+}: {
+  href: string;
+  active: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition",
+        active
+          ? "border-amber text-ink"
+          : "border-transparent text-muted hover:text-ink",
+      )}
+    >
+      {children}
+    </Link>
   );
 }

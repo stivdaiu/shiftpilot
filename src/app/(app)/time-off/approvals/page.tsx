@@ -2,7 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Sparkles, Users } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
+import { getCompanySettings } from "@/lib/company-server";
 import { listApprovals, listRecentlyDecided } from "@/lib/leave-server";
+import { teamOrRole } from "@/lib/team";
 import {
   LEAVE_STATUS_BADGE,
   formatRange,
@@ -18,6 +20,11 @@ export default async function ApprovalsPage() {
   const me = await getCurrentEmployee();
   if (!me) redirect("/onboarding");
   if (me.role === "employee") redirect("/time-off");
+  // When the company leaves decisions to HR and the owner, managers only see their team.
+  if (me.role === "manager") {
+    const settings = await getCompanySettings(me.company.id);
+    if (settings.managersCanApprove === false) redirect("/time-off?view=team");
+  }
 
   const [waiting, decided] = await Promise.all([
     listApprovals(me.id),
@@ -128,11 +135,18 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
         <div>
           <h2 className="font-semibold text-ink">
             {item.employeeName}
-            {item.teamName && (
+            {item.teamName ? (
               <span className="font-normal text-muted">
                 {" "}
                 in {item.teamName}
               </span>
+            ) : (
+              // Owner and HR aren't in a team: show their role instead.
+              teamOrRole(null, item.employeeRole) && (
+                <span className="font-normal text-muted">
+                  , {teamOrRole(null, item.employeeRole)}
+                </span>
+              )
             )}
           </h2>
           <p className="type-condensed mt-1 text-2xl font-semibold text-ink">

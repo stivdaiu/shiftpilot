@@ -36,6 +36,7 @@ export type CompanySettings = {
   timezone: string;
   annualLeaveDays: number;
   workingDays: number[];
+  managersCanApprove?: boolean; // false = only HR and the owner decide time off
 };
 
 function isValidTimezone(tz: string) {

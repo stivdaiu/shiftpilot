@@ -9,7 +9,9 @@ export async function getCompanySettings(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("companies")
-    .select("name, country_code, timezone, annual_leave_days, working_days")
+    .select(
+      "name, country_code, timezone, annual_leave_days, working_days, managers_can_approve",
+    )
     .eq("id", companyId)
     .single();
 
@@ -20,5 +22,6 @@ export async function getCompanySettings(
     timezone: data.timezone,
     annualLeaveDays: data.annual_leave_days,
     workingDays: data.working_days,
+    managersCanApprove: data.managers_can_approve,
   };
 }

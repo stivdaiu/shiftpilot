@@ -1,4 +1,5 @@
 import type { LeaveStatus } from "@/lib/leave";
+import type { Role } from "@/lib/team";
 
 // A month as plain YYYY-MM-DD strings, so it works the same on server and client.
 export type Month = {
@@ -56,5 +57,6 @@ export type CalendarPerson = {
   id: string;
   name: string;
   team: string | null;
+  role: Role;
   leaves: CalendarLeave[];
 };

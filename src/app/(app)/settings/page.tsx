@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getEmployee } from "@/lib/team-server";
-import { ROLE_LABELS } from "@/lib/team";
+import { COMPANY_WIDE, ROLE_LABELS } from "@/lib/team";
 import { formatDay } from "@/lib/dates";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { ProfileForm, PasswordForm } from "@/components/account/account-forms";
@@ -21,7 +21,13 @@ export default async function AccountPage() {
   const details: [string, string][] = [
     ["Company", me.company.name],
     ["Role", ROLE_LABELS[profile.role]],
-    ["Team", profile.teamName ?? "No team"],
+    [
+      "Team",
+      profile.teamName ??
+        (COMPANY_WIDE.includes(profile.role)
+          ? "Company-wide (all teams)"
+          : "Not in a team"),
+    ],
     ["Job title", profile.jobTitle ?? "Not set"],
     ["Hours per week", String(profile.contractHours)],
     [

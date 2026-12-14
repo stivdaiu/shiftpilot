@@ -14,7 +14,6 @@ export type ImportResult = {
 
 const MAX_ROWS = 500;
 
-// Adds many people at once. Every row is checked again here: the browser preview can't be trusted.
 export async function importEmployees(records: unknown): Promise<ImportResult> {
   const me = await getCurrentEmployee();
   if (!me || (me.role !== "owner" && me.role !== "hr"))
@@ -33,7 +32,7 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
   const seen = new Set<string>();
 
   list.data.forEach((raw, i) => {
-    const line = i + 2; // line 1 is the header row
+    const line = Number(raw.line) || i + 2;
     const parsed = employeeSchema.safeParse(raw);
     const who = raw.fullName || raw.email || "(no name)";
     if (!parsed.success)
@@ -52,7 +51,6 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
     valid.push({ line, data: parsed.data });
   });
 
-  // Skip people who are already in the team.
   if (valid.length) {
     const { data: existing, error } = await supabase
       .from("employees")
@@ -78,41 +76,52 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
   if (!valid.length)
     return { added: 0, skipped: skipped.sort((a, b) => a.line - b.line) };
 
-  // Create any new teams once, then map team names to ids.
-  const teamNames = [
-    ...new Set(
-      valid.map((v) => v.data.teamName).filter((t): t is string => !!t),
-    ),
-  ];
-  const teamIds = new Map<string, string>();
-  if (teamNames.length) {
-    const { data: teams, error } = await supabase
-      .from("teams")
-      .select("id, name")
-      .in("name", teamNames);
-    if (error) return { error: error.message };
-    teams.forEach((t) => teamIds.set(t.name, t.id));
-    const newTeams = teamNames.filter((n) => !teamIds.has(n));
-    if (newTeams.length) {
-      const { data: created, error: createError } = await supabase
-        .from("teams")
-        .insert(newTeams.map((name) => ({ company_id: me.company.id, name })))
-        .select("id, name");
-      if (createError) return { error: createError.message };
-      created.forEach((t) => teamIds.set(t.name, t.id));
-    }
-  }
+  // Teams must already exist (added on the Team page): no new teams from a typo in the file.
+  const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
+  const { data: teams, error: teamsError } =
+    await supabase.rpc("team_overview");
+  if (teamsError) return { error: teamsError.message };
+  const teamByName = new Map(
+    (
+      teams as { team_id: string; name: string; manager_id: string | null }[]
+    ).map((t) => [key(t.name), t]),
+  );
+  const managerTaken = new Set<string>();
+  teamByName.forEach((t) => t.manager_id && managerTaken.add(t.team_id));
 
-  // One insert for everyone: either all valid rows are added, or none.
+  const teamIds = new Map<number, string | null>();
+  for (let i = 0; i < valid.length; i++) {
+    const { line, data: e } = valid[i];
+    const team =
+      e.teamName && e.role !== "hr"
+        ? teamByName.get(key(e.teamName))
+        : undefined;
+    let reason: string | null = null;
+    if (e.teamName && e.role !== "hr" && !team)
+      reason = `Team “${e.teamName}” doesn’t exist. Add it on the Team page first.`;
+    else if (e.role === "manager" && !team) reason = "A manager needs a team";
+    else if (e.role === "manager" && team && managerTaken.has(team.team_id))
+      reason = `${team.name} already has a manager`;
+    if (reason) {
+      skipped.push({ line, who: e.fullName, reason });
+      valid.splice(i--, 1);
+      continue;
+    }
+    if (e.role === "manager" && team) managerTaken.add(team.team_id);
+    teamIds.set(line, team?.team_id ?? null);
+  }
+  if (!valid.length)
+    return { added: 0, skipped: skipped.sort((a, b) => a.line - b.line) };
+
   const { error } = await supabase.from("employees").insert(
-    valid.map(({ data: e }) => ({
+    valid.map(({ line, data: e }) => ({
       company_id: me.company.id,
       full_name: e.fullName,
       email: e.email,
       phone: e.phone ?? null,
       job_title: e.jobTitle ?? null,
       role: e.role,
-      team_id: e.teamName ? teamIds.get(e.teamName) : null,
+      team_id: teamIds.get(line) ?? null,
       contract_hours_per_week: e.contractHours,
       annual_leave_days: e.annualLeaveDays ?? null,
       start_date: e.startDate ?? null,

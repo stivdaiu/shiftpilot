@@ -11,6 +11,7 @@ import type {
   LeaveType,
 } from "@/lib/leave";
 import type { CalendarPerson } from "@/lib/calendar";
+import type { Role } from "@/lib/team";
 // Holiday balance for the logged-in user (or someone they may see).
 export async function getBalance(
   employeeId: string | null = null,
@@ -109,6 +110,7 @@ export async function getTeamBalances(year: number): Promise<TeamBalance[]> {
       employee_id: string;
       full_name: string;
       team_name: string | null;
+      role: Role;
       entitlement: number;
       used: number;
       pending: number;
@@ -118,6 +120,7 @@ export async function getTeamBalances(year: number): Promise<TeamBalance[]> {
     id: b.employee_id,
     name: b.full_name,
     team: b.team_name,
+    role: b.role,
     entitlement: b.entitlement,
     used: b.used,
     pending: b.pending,
@@ -202,6 +205,7 @@ type ApprovalRow = {
   type: { name: string; uses_balance: boolean } | null;
   employee: {
     full_name: string;
+    role: Role;
     team_id: string | null;
     team: { name: string } | null;
   } | null;
@@ -209,7 +213,7 @@ type ApprovalRow = {
 
 // leave_requests points to employees twice (the person, and who decided), so we name the link to use.
 const APPROVAL_COLUMNS =
-  "id, employee_id, start_date, end_date, days, note, status, created_at, decision_note, decided_by_ai, ai_status, ai_reason, review_requested_at, review_comment, type:leave_types (name, uses_balance), employee:employees!leave_requests_employee_id_company_id_fkey (full_name, team_id, team:teams (name))";
+  "id, employee_id, start_date, end_date, days, note, status, created_at, decision_note, decided_by_ai, ai_status, ai_reason, review_requested_at, review_comment, type:leave_types (name, uses_balance), employee:employees!leave_requests_employee_id_company_id_fkey (full_name, role, team_id, team:teams (name))";
 // Requests the logged-in manager/HR/owner can decide on. RLS limits managers to their team.
 // Their own requests are left out: nobody approves their own.
 export async function listApprovals(
@@ -276,6 +280,7 @@ export async function listApprovals(
       id: r.id,
       employeeName: r.employee?.full_name ?? "Someone",
       teamName: r.employee?.team?.name ?? null,
+      employeeRole: r.employee?.role ?? null,
       teamSize: teamId ? (teamSize.get(teamId) ?? 0) : 0,
       typeName: r.type?.name ?? "Leave",
       usesBalance: r.type?.uses_balance ?? false,
@@ -357,6 +362,7 @@ type CalendarRow = {
   employee_id: string;
   full_name: string;
   team_name: string | null;
+  role: Role;
   request_id: string | null;
   start_date: string | null;
   end_date: string | null;
@@ -382,6 +388,7 @@ export async function getTeamCalendar(
       id: r.employee_id,
       name: r.full_name,
       team: r.team_name,
+      role: r.role,
       leaves: [],
     };
     if (r.request_id && r.start_date && r.end_date && r.status) {

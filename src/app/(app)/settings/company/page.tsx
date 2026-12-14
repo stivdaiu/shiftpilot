@@ -4,8 +4,8 @@ import { getCompanySettings } from "@/lib/company-server";
 import { CompanySettingsForm } from "@/components/company/company-settings-form";
 import { saveSettings } from "@/app/onboarding/settings/actions";
 import { SettingsTabs } from "@/components/settings-tabs";
+import { ApprovalsSettingForm } from "@/components/company/approvals-setting-form";
 
-// Company settings: only for owners and HR.
 export default async function CompanySettingsPage() {
   const employee = await getCurrentEmployee();
   if (!employee) redirect("/onboarding");
@@ -29,6 +29,23 @@ export default async function CompanySettingsPage() {
           pendingLabel="Saving…"
           canEdit
         />
+      </section>
+
+      <section
+        aria-labelledby="approvals-heading"
+        className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
+      >
+        <h2 id="approvals-heading" className="font-semibold text-ink">
+          Who approves time off
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          HR and the owner can always decide. Nobody decides their own request.
+        </p>
+        <div className="mt-4">
+          <ApprovalsSettingForm
+            managersCanApprove={settings.managersCanApprove !== false}
+          />
+        </div>
       </section>
     </div>
   );

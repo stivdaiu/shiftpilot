@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
-import { getEmployee, listTeamNames } from "@/lib/team-server";
+import { getEmployee, listTeams } from "@/lib/team-server";
 import { ROLE_LABELS, STATUS_BADGE } from "@/lib/team";
 import { Badge } from "@/components/badge";
 import { FormMessage } from "@/components/form-message";
@@ -25,8 +25,8 @@ export default async function EmployeePage({ params, searchParams }: Props) {
   const employee = await getEmployee(id); // RLS: null if they may not see this person
   if (!employee) notFound();
 
-  const [teamNames, settings] = await Promise.all([
-    listTeamNames(),
+  const [teams, settings] = await Promise.all([
+    listTeams(),
     getCompanySettings(me.company.id),
   ]);
   const canManage =
@@ -73,7 +73,7 @@ export default async function EmployeePage({ params, searchParams }: Props) {
       <section className="rounded-xl border border-line bg-surface p-5 sm:p-8">
         <EmployeeForm
           employee={employee}
-          teamNames={teamNames}
+          teams={teams}
           companyLeaveDays={settings.annualLeaveDays}
           canEdit={canManage}
         />

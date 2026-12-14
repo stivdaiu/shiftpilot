@@ -24,7 +24,8 @@ export default async function ImportPage() {
       <p className="mt-2 max-w-2xl text-muted">
         Upload an Excel (.xlsx) or CSV file with one person per row. Full name
         and Email are required; Role, Team, Hours per week and Holiday days are
-        optional. You&apos;ll see a preview before anything is saved.
+        optional. A team must already exist (add it on the Team page first), and
+        a manager needs one. You&apos;ll see a preview before anything is saved.
       </p>
       <section className="mt-8 rounded-xl border border-line bg-surface p-5 sm:p-8">
         <ImportForm companyLeaveDays={settings.annualLeaveDays} />

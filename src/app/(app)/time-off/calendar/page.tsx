@@ -12,6 +12,7 @@ import { getCompanySettings } from "@/lib/company-server";
 import { getTeamCalendar, listHolidaysBetween } from "@/lib/leave-server";
 import { isoWeekday, monthFrom, type CalendarPerson } from "@/lib/calendar";
 import { formatRange } from "@/lib/leave";
+import { COMPANY_WIDE, ROLE_LABELS } from "@/lib/team";
 import { todayIn } from "@/lib/dates";
 import { buttonClasses } from "@/components/button";
 import { cn } from "@/lib/utils";
@@ -38,12 +39,21 @@ export default async function CalendarPage({ searchParams }: Props) {
     settings.workingDays.includes(isoWeekday(day)) && !holidayByDay.has(day);
   const canManage = me.role === "owner" || me.role === "hr";
 
-  // Group people by team, keeping the order from the database (team, then name).
-  const teams = new Map<string, CalendarPerson[]>();
+  // Groups: "Management" (owner + HR, company-wide) first, then each team
+  // (the database lists its manager first), then people not in a team last.
+  const management: CalendarPerson[] = [];
+  const byTeam = new Map<string, CalendarPerson[]>();
+  const noTeam: CalendarPerson[] = [];
   for (const p of people) {
-    const key = p.team ?? "No team";
-    teams.set(key, [...(teams.get(key) ?? []), p]);
+    if (COMPANY_WIDE.includes(p.role)) management.push(p);
+    else if (p.team) byTeam.set(p.team, [...(byTeam.get(p.team) ?? []), p]);
+    else noTeam.push(p);
   }
+  const groups: [string, CalendarPerson[]][] = [
+    ["Management", management],
+    ...byTeam.entries(),
+    [byTeam.size === 0 ? "Everyone" : "Not in a team", noTeam],
+  ].filter(([, members]) => members.length > 0) as [string, CalendarPerson[]][];
 
   // How many people are off on each day (for the bottom row).
   const offCount = (day: string) =>
@@ -160,7 +170,7 @@ export default async function CalendarPage({ searchParams }: Props) {
             </tr>
           </thead>
 
-          {[...teams.entries()].map(([team, members]) => (
+          {groups.map(([team, members]) => (
             <tbody key={team}>
               <tr>
                 <th
@@ -181,8 +191,14 @@ export default async function CalendarPage({ searchParams }: Props) {
                     )}
                   >
                     {p.name}
-                    {p.id === me.id && (
+                    {p.id === me.id ? (
                       <span className="font-normal text-muted"> (you)</span>
+                    ) : (
+                      p.role !== "employee" && (
+                        <span className="font-normal text-muted">
+                          , {ROLE_LABELS[p.role]}
+                        </span>
+                      )
                     )}
                   </th>
                   {month.days.map((d) => (

@@ -17,26 +17,6 @@ async function requireManager() {
   return me;
 }
 
-// Finds the team by name, or creates it. Returns its id (or null for "no team").
-async function resolveTeamId(companyId: string, name: string | undefined) {
-  if (!name) return null;
-  const supabase = await createClient();
-  const { data: existing } = await supabase
-    .from("teams")
-    .select("id")
-    .eq("name", name)
-    .maybeSingle();
-  if (existing) return existing.id as string;
-
-  const { data, error } = await supabase
-    .from("teams")
-    .insert({ company_id: companyId, name })
-    .select("id")
-    .single();
-  if (error) throw new Error(error.message);
-  return data.id as string;
-}
-
 // Adds a new person (status "invited") or saves changes to an existing one.
 export async function saveEmployee(
   _prev: FormState,
@@ -56,7 +36,7 @@ export async function saveEmployee(
     phone: e.phone ?? null,
     job_title: e.jobTitle ?? null,
     role: e.role,
-    team_id: await resolveTeamId(me.company.id, e.teamName),
+    team_id: e.role === "hr" ? null : (e.teamId ?? null),
     contract_hours_per_week: e.contractHours,
     annual_leave_days: e.annualLeaveDays ?? null,
     start_date: e.startDate ?? null,
@@ -94,8 +74,13 @@ export async function saveEmployee(
 }
 
 function friendlyError(code: string | undefined, message: string) {
+  if (code === "P0001") return message; // database rules have human messages
+  if (code === "23505" && message.includes("one_manager_per_team"))
+    return "This team already has a manager. Change their role first.";
   if (code === "23505")
     return "Someone with this email is already in your team.";
+  if (code === "23503")
+    return "That team doesn’t exist any more. Pick another one.";
   return message;
 }
 

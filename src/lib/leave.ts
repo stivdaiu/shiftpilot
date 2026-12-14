@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { BadgeTone } from "@/components/badge";
+import type { Role } from "@/lib/team";
 
 export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
 
@@ -28,6 +29,7 @@ export type TeamBalance = {
   id: string;
   name: string;
   team: string | null;
+  role: Role;
   entitlement: number;
   used: number;
   pending: number;
@@ -104,6 +106,7 @@ export type ApprovalItem = {
   id: string;
   employeeName: string;
   teamName: string | null;
+  employeeRole: Role | null;
   teamSize: number; // active people in that team
   typeName: string;
   usesBalance: boolean;

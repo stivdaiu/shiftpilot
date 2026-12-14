@@ -6,18 +6,46 @@ import { Search } from "lucide-react";
 import { Badge } from "@/components/badge";
 import { ROLE_LABELS, STATUS_BADGE, type Employee } from "@/lib/team";
 
-// The team list with a search box. Table on desktop, cards on phones.
+// Filter values: "all", "management" (owner + HR), "none" (not in a team), or a team id.
+const ALL = "all";
+const MANAGEMENT = "management";
+const NONE = "none";
+
+const groupOf = (e: Employee) =>
+  e.role === "owner" || e.role === "hr" ? MANAGEMENT : (e.teamId ?? NONE);
+
+// The team list: filter by team, then search. Table on desktop, cards on phones.
 export function TeamTable({
   employees,
   companyLeaveDays,
+  initialTeam,
 }: {
   employees: Employee[];
   companyLeaveDays: number;
+  initialTeam?: string; // from /team?team=<id> (the Teams tab links here)
 }) {
+  // The options, with how many people each has. Teams come from the people in the list.
+  const counts = new Map<string, number>();
+  const names = new Map<string, string>();
+  for (const e of employees) {
+    const g = groupOf(e);
+    counts.set(g, (counts.get(g) ?? 0) + 1);
+    if (e.teamId && e.teamName) names.set(e.teamId, e.teamName);
+  }
+  const teamOptions = [...names].sort((a, b) => a[1].localeCompare(b[1]));
+  const showFilter = counts.size > 1;
+
+  const [team, setTeam] = useState(
+    initialTeam && (counts.has(initialTeam) || initialTeam === ALL)
+      ? initialTeam
+      : ALL,
+  );
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
+  const inTeam =
+    team === ALL ? employees : employees.filter((e) => groupOf(e) === team);
   const shown = q
-    ? employees.filter((e) =>
+    ? inTeam.filter((e) =>
         [
           e.fullName,
           e.email,
@@ -26,12 +54,41 @@ export function TeamTable({
           ROLE_LABELS[e.role],
         ].some((v) => v.toLowerCase().includes(q)),
       )
-    : employees;
+    : inTeam;
+  const label = (n: number | undefined) => ` (${n ?? 0})`;
 
   return (
     <div className="rounded-xl border border-line bg-surface">
-      <div className="border-b border-line p-3">
-        <label className="relative block">
+      <div className="flex flex-col gap-2 border-b border-line p-3 sm:flex-row">
+        {showFilter && (
+          <label className="sm:w-56">
+            <span className="sr-only">Show team</span>
+            <select
+              value={team}
+              onChange={(e) => setTeam(e.target.value)}
+              className="h-10 w-full rounded-md border border-line bg-canvas px-3 font-semibold text-ink focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
+            >
+              <option value={ALL}>All teams{label(employees.length)}</option>
+              {counts.has(MANAGEMENT) && (
+                <option value={MANAGEMENT}>
+                  Management{label(counts.get(MANAGEMENT))}
+                </option>
+              )}
+              {teamOptions.map(([id, name]) => (
+                <option key={id} value={id}>
+                  {name}
+                  {label(counts.get(id))}
+                </option>
+              ))}
+              {counts.has(NONE) && (
+                <option value={NONE}>
+                  Not in a team{label(counts.get(NONE))}
+                </option>
+              )}
+            </select>
+          </label>
+        )}
+        <label className="relative block flex-1">
           <span className="sr-only">Search the team</span>
           <Search
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
@@ -48,7 +105,11 @@ export function TeamTable({
       </div>
 
       {shown.length === 0 ? (
-        <p className="p-8 text-center text-muted">No one matches “{query}”.</p>
+        <p className="p-8 text-center text-muted">
+          {q
+            ? `No one matches “${query}”${team === ALL ? "" : " in this team"}.`
+            : "No one in this team yet."}
+        </p>
       ) : (
         <>
           {/* Desktop table */}
@@ -89,7 +150,12 @@ export function TeamTable({
                   </td>
                   <td className="px-4 py-3 text-text">{ROLE_LABELS[e.role]}</td>
                   <td className="px-4 py-3 text-text">
-                    {e.teamName ?? <span className="text-muted">None</span>}
+                    {e.teamName ??
+                      (e.role === "owner" || e.role === "hr" ? (
+                        <span className="text-muted">Company-wide</span>
+                      ) : (
+                        <span className="text-muted">No team</span>
+                      ))}
                   </td>
                   <td className="type-condensed px-4 py-3 text-right text-base font-semibold text-ink">
                     {e.contractHours}
@@ -123,7 +189,11 @@ export function TeamTable({
                     </span>
                     <span className="block truncate text-sm text-muted">
                       {ROLE_LABELS[e.role]}
-                      {e.teamName ? `, ${e.teamName}` : ""}
+                      {e.teamName
+                        ? `, ${e.teamName}`
+                        : e.role === "owner" || e.role === "hr"
+                          ? ", company-wide"
+                          : ""}
                     </span>
                   </span>
                   <Badge tone={STATUS_BADGE[e.status].tone}>

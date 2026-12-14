@@ -10,6 +10,7 @@ import {
 import { io } from "next/cache";
 import { getCurrentEmployee, type CurrentEmployee } from "@/lib/auth";
 import { countPendingApprovals } from "@/lib/leave-server";
+import { getCompanySettings } from "@/lib/company-server";
 import { todayIn } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { MyTimeOff } from "./my-time-off";
@@ -81,7 +82,13 @@ export default async function TimeOffPage({
         : me.role === "hr"
           ? "team"
           : "mine";
-  const waiting = hasTeam && hasMine ? await countPendingApprovals(me.id) : 0;
+  // A company can leave decisions to HR and the owner; then managers only watch.
+  const settings =
+    me.role === "manager" ? await getCompanySettings(me.company.id) : null;
+  const canDecide =
+    me.role !== "manager" || settings?.managersCanApprove !== false;
+  const waiting =
+    hasTeam && hasMine && canDecide ? await countPendingApprovals(me.id) : 0;
 
   const intro =
     me.role === "owner"
@@ -135,7 +142,7 @@ export default async function TimeOffPage({
       )}
 
       {view === "team" ? (
-        <TeamView me={me} today={today} />
+        <TeamView me={me} today={today} canDecide={canDecide} />
       ) : (
         <MyTimeOff me={me} today={today} />
       )}

@@ -13,7 +13,8 @@ import {
   type ApprovalItem,
   type TeamBalance,
 } from "@/lib/leave";
-import type { CalendarLeave } from "@/lib/calendar";
+import type { CalendarLeave, CalendarPerson } from "@/lib/calendar";
+import { teamOrRole } from "@/lib/team";
 import { Badge } from "@/components/badge";
 import { DecisionForm } from "./approvals/decision-form";
 import { CancelButton } from "./cancel-button";
@@ -27,18 +28,32 @@ const addDays = (day: string, n: number) => {
 };
 
 type Me = { id: string; role: string };
-type Away = { person: string; team: string | null; leave: CalendarLeave };
+type Away = {
+  person: string;
+  team: string | null;
+  role: CalendarPerson["role"];
+  leave: CalendarLeave;
+};
 
 // The "Team" view: who's off, requests waiting for this person, days left per person,
 // and (owner) their own days off. Owner/HR see the whole company; a manager sees their team
 // (the database functions decide that, not this page).
-export async function TeamView({ me, today }: { me: Me; today: string }) {
+// `canDecide` is false for managers when the company leaves decisions to HR and the owner.
+export async function TeamView({
+  me,
+  today,
+  canDecide = true,
+}: {
+  me: Me;
+  today: string;
+  canDecide?: boolean;
+}) {
   const isOwner = me.role === "owner";
   const year = Number(today.slice(0, 4));
   const weekEnd = addDays(today, 7);
 
   const [waiting, people, balances, holidays, mine] = await Promise.all([
-    listApprovals(me.id),
+    canDecide ? listApprovals(me.id) : Promise.resolve([]),
     getTeamCalendar(today, addDays(today, 30)),
     getTeamBalances(year).catch(() => []),
     listUpcomingHolidays(today, 4),
@@ -50,7 +65,12 @@ export async function TeamView({ me, today }: { me: Me; today: string }) {
     .flatMap((p) =>
       p.leaves
         .filter((l) => l.status === "approved")
-        .map((leave) => ({ person: p.name, team: p.team, leave })),
+        .map((leave) => ({
+          person: p.name,
+          team: p.team,
+          role: p.role,
+          leave,
+        })),
     )
     .sort((a, b) => a.leave.startDate.localeCompare(b.leave.startDate));
   const offToday = away.filter(
@@ -76,7 +96,14 @@ export async function TeamView({ me, today }: { me: Me; today: string }) {
         }
       >
         <div className="flex min-w-0 flex-col gap-6">
-          <Waiting items={waiting} />
+          {canDecide ? (
+            <Waiting items={waiting} />
+          ) : (
+            <p className="rounded-xl border border-line bg-surface px-5 py-4 text-sm text-muted sm:px-6">
+              In your company, HR and the owner decide time off. Here you see
+              your team’s time off.
+            </p>
+          )}
 
           <Balances balances={balances} />
 
@@ -217,9 +244,9 @@ function Waiting({ items }: { items: ApprovalItem[] }) {
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <p className="font-semibold text-ink">
                   {r.employeeName}
-                  {r.teamName && (
+                  {teamOrRole(r.teamName, r.employeeRole) && (
                     <span className="font-normal text-muted">
-                      , {r.teamName}
+                      , {teamOrRole(r.teamName, r.employeeRole)}
                     </span>
                   )}
                 </p>
@@ -306,7 +333,9 @@ function AwayGroup({
         >
           <span className="text-ink">
             <span className="font-semibold">{a.person}</span>
-            {a.team && <span className="text-muted">, {a.team}</span>}
+            {teamOrRole(a.team, a.role) && (
+              <span className="text-muted">, {teamOrRole(a.team, a.role)}</span>
+            )}
           </span>
           <span className="flex items-center gap-2">
             {a.leave.type && <Badge>{a.leave.type}</Badge>}
@@ -353,7 +382,9 @@ function Balances({ balances }: { balances: TeamBalance[] }) {
       <div className="flex items-baseline justify-between gap-3 text-sm">
         <span className="min-w-0 truncate text-ink">
           {b.name}
-          {b.team && <span className="text-muted">, {b.team}</span>}
+          {teamOrRole(b.team, b.role) && (
+            <span className="text-muted">, {teamOrRole(b.team, b.role)}</span>
+          )}
         </span>
         <span className="shrink-0 text-muted">
           <span className="type-condensed font-semibold text-ink">

@@ -1,9 +1,9 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import type { Employee } from "@/lib/team";
+import type { Employee, TeamInfo } from "@/lib/team";
 
 const COLUMNS =
-  "id, full_name, email, phone, job_title, role, status, contract_hours_per_week, annual_leave_days, start_date, invite_expires_at, user_id, team:teams (name)";
+  "id, full_name, email, phone, job_title, role, status, contract_hours_per_week, annual_leave_days, start_date, invite_expires_at, user_id, team_id, team:teams (name)";
 
 type Row = {
   id: string;
@@ -18,6 +18,7 @@ type Row = {
   start_date: string | null;
   invite_expires_at: string | null;
   user_id: string | null;
+  team_id: string | null;
   team: { name: string } | null;
 };
 
@@ -30,6 +31,7 @@ function toEmployee(r: Row): Employee {
     jobTitle: r.job_title,
     role: r.role,
     status: r.status,
+    teamId: r.team_id,
     teamName: r.team?.name ?? null,
     contractHours: Number(r.contract_hours_per_week),
     annualLeaveDays: r.annual_leave_days,
@@ -61,14 +63,27 @@ export async function getEmployee(id: string): Promise<Employee | null> {
   return data ? toEmployee(data as unknown as Row) : null;
 }
 
-export async function listTeamNames(): Promise<string[]> {
+// The company's teams, each with its manager and number of people
+// (Team page, and the team dropdown in the person form). Replaces listTeamNames.
+export async function listTeams(): Promise<TeamInfo[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("teams")
-    .select("name")
-    .order("name");
+  const { data, error } = await supabase.rpc("team_overview");
   if (error) throw new Error(error.message);
-  return data.map((t) => t.name);
+  return (
+    data as {
+      team_id: string;
+      name: string;
+      manager_id: string | null;
+      manager_name: string | null;
+      members: number;
+    }[]
+  ).map((t) => ({
+    id: t.team_id,
+    name: t.name,
+    managerId: t.manager_id,
+    managerName: t.manager_name,
+    members: t.members,
+  }));
 }
 
 // How many people are in the company (used by the dashboard checklist).

@@ -11,6 +11,28 @@ export const ROLE_LABELS: Record<Role, string> = {
   employee: "Employee",
 };
 
+// Owner and HR are company-wide (never in a team). Where a team name is shown,
+// they get their role instead of an empty space or "No team".
+export const COMPANY_WIDE: Role[] = ["owner", "hr"];
+export function teamOrRole(
+  team: string | null | undefined,
+  role: Role | null | undefined,
+): string | null {
+  if (team) return team;
+  if (role === "owner") return "Owner";
+  if (role === "hr") return "HR";
+  return null;
+}
+
+// A team with its manager and size (Team page, and the team dropdown in the person form).
+export type TeamInfo = {
+  id: string;
+  name: string;
+  managerId: string | null;
+  managerName: string | null;
+  members: number;
+};
+
 // Roles HR can give. "Owner" is not offered: there's one owner, who created the company.
 export const ASSIGNABLE_ROLES = [
   { value: "employee", label: "Employee" },
@@ -33,6 +55,7 @@ export type Employee = {
   jobTitle: string | null;
   role: Role;
   status: Status;
+  teamId: string | null;
   teamName: string | null;
   contractHours: number;
   annualLeaveDays: number | null; // null = company default
@@ -57,7 +80,8 @@ export const employeeSchema = z.object({
     ["employee", "manager", "hr"],
     "Role must be Employee, Manager or HR",
   ),
-  teamName: optional(z.string().trim().max(100, "Team name is too long")),
+  teamId: optional(z.uuid("Choose a team from the list")), // the person form: a team picked from the list
+  teamName: optional(z.string().trim().max(100, "Team name is too long")), // the Excel import: a team's name
   contractHours: z.coerce
     .number("Enter weekly hours")
     .min(0, "Hours can't be negative")
@@ -65,9 +89,9 @@ export const employeeSchema = z.object({
     .multipleOf(0.5, "Use whole or half hours"),
   annualLeaveDays: optional(
     z.coerce
-      .number()
+      .number("Enter a number of days")
       .int("Use whole days")
-      .min(0)
+      .min(0, "Holiday days can't be negative")
       .max(60, "Maximum is 60 days"),
   ),
   startDate: optional(z.iso.date("Enter a valid date")),
@@ -81,7 +105,7 @@ export function readEmployeeForm(formData: FormData) {
     phone: get("phone"),
     jobTitle: get("jobTitle"),
     role: get("role"),
-    teamName: get("teamName"),
+    teamId: get("teamId"),
     contractHours: get("contractHours"),
     annualLeaveDays: get("annualLeaveDays"),
     startDate: get("startDate"),

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
-import { listTeamNames } from "@/lib/team-server";
+import { listTeams } from "@/lib/team-server";
 import { EmployeeForm } from "../employee-form";
 
 export default async function NewEmployeePage() {
@@ -11,8 +11,8 @@ export default async function NewEmployeePage() {
   if (!me) redirect("/onboarding");
   if (me.role !== "owner" && me.role !== "hr") redirect("/team");
 
-  const [teamNames, settings] = await Promise.all([
-    listTeamNames(),
+  const [teams, settings] = await Promise.all([
+    listTeams(),
     getCompanySettings(me.company.id),
   ]);
 
@@ -30,7 +30,7 @@ export default async function NewEmployeePage() {
       </p>
       <section className="mt-8 rounded-xl border border-line bg-surface p-5 sm:p-8">
         <EmployeeForm
-          teamNames={teamNames}
+          teams={teams}
           companyLeaveDays={settings.annualLeaveDays}
           canEdit
         />
