@@ -283,7 +283,7 @@ export function NotificationBell() {
       >
         <Bell className="size-[18px]" aria-hidden="true" />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber px-1 text-[10px] font-bold text-[#16223a]">
+          <span className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-amber px-1 text-[10px] font-bold text-on-amber">
             {ringing && (
               <span
                 className="absolute inset-0 rounded-full bg-amber motion-safe:animate-ping"

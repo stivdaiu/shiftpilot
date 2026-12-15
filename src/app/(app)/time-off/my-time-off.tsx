@@ -176,7 +176,7 @@ function BalanceCard({
           style={{
             width: pct(pending),
             backgroundImage:
-              "repeating-linear-gradient(135deg, transparent 0 4px, rgb(255 255 255 / 0.35) 4px 8px)",
+              "repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--surface) 35%, transparent) 4px 8px)",
           }}
         />
       </div>

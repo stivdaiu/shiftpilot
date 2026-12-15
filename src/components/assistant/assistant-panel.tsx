@@ -84,9 +84,9 @@ export function AssistantPanel() {
           }}
           aria-label="Open ShiftPilot Assistant (Ctrl+K)"
           aria-keyshortcuts="Control+K Meta+K"
-          className="fixed bottom-24 right-4 z-40 flex items-center gap-2 rounded-full bg-[#16223a] py-3 pl-3 pr-4 font-semibold text-white shadow-lg ring-1 ring-amber/40 transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber lg:bottom-6 lg:right-6"
+          className="fixed bottom-24 right-4 z-40 flex items-center gap-2 rounded-full bg-panel py-3 pl-3 pr-4 font-semibold text-white shadow-lg ring-1 ring-amber/40 transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber lg:bottom-6 lg:right-6"
         >
-          <span className="flex size-8 items-center justify-center rounded-full bg-amber text-[#16223a]">
+          <span className="flex size-8 items-center justify-center rounded-full bg-amber text-on-amber">
             <Sparkles
               className={cn("size-4", busy && "animate-pulse")}
               aria-hidden="true"
@@ -110,7 +110,7 @@ export function AssistantPanel() {
               id="assistant-panel-title"
               className="flex items-center gap-2 font-semibold text-ink"
             >
-              <span className="flex size-7 items-center justify-center rounded-md bg-amber text-[#16223a]">
+              <span className="flex size-7 items-center justify-center rounded-md bg-amber text-on-amber">
                 <Sparkles className="size-3.5" aria-hidden="true" />
               </span>
               ShiftPilot Assistant

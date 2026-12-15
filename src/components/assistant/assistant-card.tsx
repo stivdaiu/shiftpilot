@@ -35,7 +35,7 @@ export function AssistantCard({
   return (
     <section
       aria-labelledby="assistant-heading"
-      className="rounded-xl bg-[#16223a] p-5 text-white ring-1 ring-amber/30 sm:p-6"
+      className="rounded-xl bg-panel p-5 text-white ring-1 ring-amber/30 sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -43,7 +43,7 @@ export function AssistantCard({
             id="assistant-heading"
             className="flex items-center gap-2 font-semibold"
           >
-            <span className="flex size-8 items-center justify-center rounded-lg bg-amber text-[#16223a]">
+            <span className="flex size-8 items-center justify-center rounded-lg bg-amber text-on-amber">
               <Sparkles className="size-4" aria-hidden="true" />
             </span>
             ShiftPilot Assistant
@@ -95,7 +95,7 @@ export function AssistantCard({
           type="submit"
           aria-label="Ask"
           disabled={!question.trim() || busy}
-          className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-amber text-[#16223a] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber disabled:opacity-50"
+          className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-amber text-on-amber hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber disabled:opacity-50"
         >
           <ArrowUp className="size-5" aria-hidden="true" />
         </button>

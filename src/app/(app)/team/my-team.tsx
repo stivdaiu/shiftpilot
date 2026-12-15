@@ -46,7 +46,7 @@ export function MyTeam({ members }: { members: TeamMember[] }) {
                 className={cn(
                   "flex size-12 shrink-0 items-center justify-center rounded-full text-sm font-bold",
                   m.role === "manager"
-                    ? "bg-[#16223a] text-amber"
+                    ? "bg-panel text-amber"
                     : "bg-amber/20 text-ink",
                 )}
               >

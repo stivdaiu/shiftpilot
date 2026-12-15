@@ -51,10 +51,10 @@ export function AiSettingsForm({ action, initial, stats, ready }: Props) {
   return (
     <form action={formAction} className="flex flex-col gap-6">
       {/* 1. The switch, and how it works */}
-      <section className="overflow-hidden rounded-2xl bg-[#16223a] text-white ring-1 ring-amber/30">
+      <section className="overflow-hidden rounded-2xl bg-panel text-white ring-1 ring-amber/30">
         <div className="flex items-start justify-between gap-4 p-5 sm:p-7">
           <div className="flex items-start gap-4">
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber text-[#16223a]">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-amber text-on-amber">
               <Sparkles className="size-5" aria-hidden="true" />
             </span>
             <div>
@@ -80,7 +80,7 @@ export function AiSettingsForm({ action, initial, stats, ready }: Props) {
             <span
               aria-hidden="true"
               className={cn(
-                "block h-7 w-12 rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-amber peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-[#16223a]",
+                "block h-7 w-12 rounded-full transition peer-focus-visible:ring-2 peer-focus-visible:ring-amber peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-panel",
                 enabled ? "bg-amber" : "bg-white/20",
               )}
             />

@@ -11,6 +11,7 @@ import { SidebarToggle } from "@/components/app-shell/sidebar-toggle";
 import { UserMenu, UserMenuSkeleton } from "@/components/app-shell/user-menu";
 import { AssistantProvider } from "@/components/assistant/assistant-context";
 import { NotificationBell } from "@/components/notifications/notification-bell";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { aiIsConfigured } from "@/lib/ai/model";
 
 // The frame around every page of the app: sidebar on desktop,
@@ -51,8 +52,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard">
               <Logo />
             </Link>
-            {/* Phones: the bell next to the user menu in the top bar */}
+            {/* Phones: theme toggle and bell next to the user menu in the top bar */}
             <div className="flex items-center gap-1">
+              <ThemeToggle />
               <NotificationBell />
               <Suspense fallback={<UserMenuSkeleton />}>
                 <UserMenu compact />
@@ -60,9 +62,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          {/* Desktop: the bell floats in the top-right corner, so it's always visible
-              (sidebar open or closed, and while scrolling) */}
-          <div className="fixed right-5 top-4 z-40 hidden rounded-lg border border-line bg-surface shadow-sm lg:block">
+          {/* Desktop: theme toggle and bell float in the top-right corner, so they're
+              always visible (sidebar open or closed, and while scrolling) */}
+          <div className="fixed right-5 top-4 z-40 hidden items-center gap-1 rounded-lg border border-line bg-surface shadow-sm lg:flex">
+            <ThemeToggle />
             <NotificationBell />
           </div>
 

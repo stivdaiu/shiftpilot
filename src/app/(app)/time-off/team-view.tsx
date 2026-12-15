@@ -227,7 +227,7 @@ function Waiting({ items }: { items: ApprovalItem[] }) {
           <Inbox className="size-4 text-muted" aria-hidden="true" />
           Waiting for you
           {items.length > 0 && (
-            <span className="type-condensed rounded-full bg-amber px-2 text-sm font-bold text-[#16223a]">
+            <span className="type-condensed rounded-full bg-amber px-2 text-sm font-bold text-on-amber">
               {items.length}
             </span>
           )}

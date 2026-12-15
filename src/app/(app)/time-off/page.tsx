@@ -128,7 +128,7 @@ export default async function TimeOffPage({
             Team
             {waiting > 0 && (
               <span
-                className="type-condensed rounded-full bg-amber px-1.5 text-xs font-bold text-[#16223a]"
+                className="type-condensed rounded-full bg-amber px-1.5 text-xs font-bold text-on-amber"
                 aria-label={`${waiting} waiting`}
               >
                 {waiting}

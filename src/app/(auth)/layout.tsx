@@ -22,7 +22,7 @@ export default function AuthLayout({
         </div>
       </div>
 
-      <aside className="hidden flex-col justify-center gap-8 bg-[#16223a] p-12 text-[#c9d2e0] lg:flex">
+      <aside className="hidden flex-col justify-center gap-8 bg-panel p-12 text-[#c9d2e0] lg:flex">
         <div className="max-w-md rounded-xl bg-white/[0.06] p-5 ring-1 ring-white/10">
           <p className="text-sm text-[#8a97ad]">Holiday request</p>
           <p className="mt-1 text-xl font-semibold text-white">
@@ -48,7 +48,7 @@ export default function AuthLayout({
               </dd>
             </div>
           </dl>
-          <p className="mt-5 inline-flex rounded-md bg-[#f2a93b] px-3 py-1.5 text-sm font-semibold text-[#16223a]">
+          <p className="mt-5 inline-flex rounded-md bg-amber px-3 py-1.5 text-sm font-semibold text-on-amber">
             Suggested: approve
           </p>
         </div>

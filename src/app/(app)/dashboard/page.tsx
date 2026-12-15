@@ -138,7 +138,7 @@ export default async function DashboardPage() {
                     className={cn(
                       "type-condensed flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold",
                       done
-                        ? "bg-leaf text-white"
+                        ? "bg-leaf text-surface"
                         : next
                           ? "bg-ink text-surface"
                           : "bg-canvas text-muted",

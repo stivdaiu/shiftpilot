@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
 import { SIDEBAR_INIT_SCRIPT } from "@/components/app-shell/sidebar-state";
+import { THEME_INIT_SCRIPT } from "@/components/theme-state";
 
 const archivo = localFont({
   src: "../../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2",
@@ -19,12 +20,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    // suppressHydrationWarning: the script below may add data-sidebar before React loads.
+    // suppressHydrationWarning: the scripts below may add data-theme and data-sidebar
+    // before React loads.
     <html
       lang="en"
       className={`${archivo.variable} h-full antialiased`}
       suppressHydrationWarning
     >
+      <head>
+        {/* Saved light/dark theme, applied before the first paint (no flash) */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
         <script dangerouslySetInnerHTML={{ __html: SIDEBAR_INIT_SCRIPT }} />
         {children}

@@ -2,38 +2,39 @@
 
 /* ShiftPilot design tokens.
    Navy + amber, like cockpit instruments. Shift colors follow the time of day:
-   amber = morning, violet = evening, blue = night, green = time off. */
-:root {
-  --canvas: #eef1f5;
-  --surface: #ffffff;
-  --ink: #16223a;
-  --text: #2b3648;
-  --muted: #5e6b80;
-  --line: #d8dee7;
-  --primary: #16223a;
-  --primary-fg: #ffffff;
-  --amber: #f2a93b;
-  --dusk: #6d5bd0;
-  --night: #2c4a8c;
-  --leaf: #1f9d6b;
-  --danger: #c8392f;
-}
+   amber = morning, violet = evening, blue = night, green = time off.
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #0e1626;
-    --surface: #16213a;
-    --ink: #f1f4f9;
-    --text: #c9d2e0;
-    --muted: #8a97ad;
-    --line: #26324a;
-    --primary: #f2a93b;
-    --primary-fg: #16223a;
-    --dusk: #8c7df0;
-    --night: #5b7bd6;
-    --leaf: #3bbe88;
-    --danger: #f06a5e;
-  }
+   Light and dark: each token is light-dark(<light value>, <dark value>), so both values
+   sit side by side. The browser picks one from `color-scheme`:
+   - nothing saved: follows the system setting (light dark);
+   - the theme toggle sets <html data-theme="light|dark">, which wins over the system.
+   `color-scheme` also turns native inputs, selects, date pickers and scrollbars dark. */
+:root {
+  color-scheme: light dark;
+
+  --canvas: light-dark(#eef1f5, #0e1626);
+  --surface: light-dark(#ffffff, #16213a);
+  --ink: light-dark(#16223a, #f1f4f9);
+  --text: light-dark(#2b3648, #c9d2e0);
+  --muted: light-dark(#5e6b80, #8a97ad);
+  --line: light-dark(#d8dee7, #26324a);
+  --primary: light-dark(#16223a, #f2a93b);
+  --primary-fg: light-dark(#ffffff, #16223a);
+  --amber: #f2a93b;
+  --dusk: light-dark(#6d5bd0, #8c7df0);
+  --night: light-dark(#2c4a8c, #5b7bd6);
+  --leaf: light-dark(#1f9d6b, #3bbe88);
+  --danger: light-dark(#c8392f, #f06a5e);
+  /* The navy "cockpit" panels (assistant, AI settings, sign-in side panel).
+     In dark mode a touch lighter than the cards, so they still stand out. */
+  --panel: light-dark(#16223a, #22304f);
+  --shadow: light-dark(rgb(22 34 58 / 0.35), rgb(0 0 0 / 0.55));
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -50,7 +51,23 @@
   --color-night: var(--night);
   --color-leaf: var(--leaf);
   --color-danger: var(--danger);
+  --color-panel: var(--panel);
+  /* Text on amber stays navy in both themes (amber doesn't change). */
+  --color-on-amber: #16223a;
   --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* `dark:` styles follow the theme toggle (data-theme="dark"), and the system setting
+   when nothing is saved. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
 }
 
 /* `collapsed:` styles apply inside the desktop sidebar when it's shrunk to icons.

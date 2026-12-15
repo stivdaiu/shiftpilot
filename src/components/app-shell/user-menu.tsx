@@ -29,7 +29,7 @@ export async function UserMenu({ compact = false }: { compact?: boolean }) {
     <div className="flex items-center gap-3 collapsed:flex-col">
       <span
         title={employee.fullName}
-        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber text-sm font-bold text-[#16223a]"
+        className="flex size-9 shrink-0 items-center justify-center rounded-full bg-amber text-sm font-bold text-on-amber"
         aria-hidden="true"
       >
         {initials(employee.fullName)}

@@ -245,7 +245,7 @@ export default async function CalendarPage({ searchParams }: Props) {
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
         <LegendItem className="bg-leaf" label="Approved" />
         <LegendItem
-          className="bg-leaf/35 [background-image:repeating-linear-gradient(135deg,transparent_0_3px,rgb(255_255_255/0.45)_3px_6px)]"
+          className="bg-leaf/35 [background-image:repeating-linear-gradient(135deg,transparent_0_3px,color-mix(in_srgb,var(--surface)_45%,transparent)_3px_6px)]"
           label="Waiting for approval"
         />
         <LegendItem className="bg-amber/30" label="Public holiday" />
@@ -310,7 +310,7 @@ function DayCell({
             "block h-6",
             leave.status === "approved"
               ? "bg-leaf"
-              : "bg-leaf/35 [background-image:repeating-linear-gradient(135deg,transparent_0_3px,rgb(255_255_255/0.45)_3px_6px)]",
+              : "bg-leaf/35 [background-image:repeating-linear-gradient(135deg,transparent_0_3px,color-mix(in_srgb,var(--surface)_45%,transparent)_3px_6px)]",
             leave.startDate === day && "ml-0.5 rounded-l-md",
             leave.endDate === day && "mr-0.5 rounded-r-md",
             offDay && "opacity-40",

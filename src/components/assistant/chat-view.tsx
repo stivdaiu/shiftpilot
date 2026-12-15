@@ -204,7 +204,7 @@ function Message({ message, past }: { message: UIMessage; past: boolean }) {
       .join("");
     return (
       <div className="flex justify-end">
-        <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-[#16223a] px-4 py-2.5 text-white">
+        <p className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-panel px-4 py-2.5 text-white">
           {text}
         </p>
       </div>

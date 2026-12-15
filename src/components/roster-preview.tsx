@@ -71,7 +71,7 @@ function Block({ shift }: { shift: Shift }) {
 // is approved and Ardit picks up her Friday evening shift.
 export function RosterPreview() {
   return (
-    <figure className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_1px_0_var(--line),0_24px_48px_-24px_rgb(22_34_58/0.35)]">
+    <figure className="overflow-hidden rounded-xl border border-line bg-surface shadow-[0_1px_0_var(--line),0_24px_48px_-24px_var(--shadow)]">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <span className="font-semibold text-ink">Café Tirana</span>
         <span className="type-condensed text-sm font-semibold text-muted">

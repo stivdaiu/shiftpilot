@@ -23,7 +23,7 @@ export function ApprovalsSettingForm({
           type="checkbox"
           name="managersCanApprove"
           defaultChecked={managersCanApprove}
-          className="mt-0.5 size-4 shrink-0 accent-[#16223a]"
+          className="mt-0.5 size-4 shrink-0 accent-ink"
         />
         <span>
           <span className="block font-semibold text-ink">

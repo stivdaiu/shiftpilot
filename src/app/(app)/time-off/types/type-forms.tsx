@@ -68,7 +68,7 @@ function Option({
         type="checkbox"
         name={name}
         defaultChecked={defaultChecked}
-        className="mt-0.5 size-4 shrink-0 accent-[#16223a]"
+        className="mt-0.5 size-4 shrink-0 accent-ink"
       />
       <span>
         <span className="block text-sm font-semibold text-ink">{label}</span>
