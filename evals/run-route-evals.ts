@@ -1,5 +1,5 @@
 // Measures the supervisor: does each message go to the right agent?
-// Run:  npm run eval:routing      (uses the AI key in .env.local; ~30 tiny AI calls, under a cent)
+// Run:  npm run eval:routing      (uses the AI key in .env.local; ~40 tiny AI calls, under a cent)
 import { anthropic } from "@ai-sdk/anthropic";
 import { openai } from "@ai-sdk/openai";
 import { routeMessage } from "../src/lib/ai/router";

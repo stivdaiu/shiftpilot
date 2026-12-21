@@ -11,9 +11,10 @@ import { z } from "zod";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { listLeaveTypes } from "@/lib/leave-server";
-import { todayIn } from "@/lib/dates";
+import { timeIn, todayIn } from "@/lib/dates";
 import { aiIsConfigured, chatModel } from "@/lib/ai/model";
 import { leaveTools } from "@/lib/ai/leave-tools";
+import { scheduleTools } from "@/lib/ai/schedule-tools";
 import { policyTools } from "@/lib/ai/policy-tools";
 import { assistantInstructions } from "@/lib/ai/assistant-prompt";
 import { routeMessage, transcriptFor } from "@/lib/ai/router";
@@ -98,9 +99,10 @@ export async function POST(req: Request) {
     ? history
     : [...history, question];
 
-  // 1. The supervisor picks the agent: time off, handbook (policy), both, or neither.
+  // 1. The supervisor picks the agent: time off, schedule, handbook (policy), both, or neither.
   const route = await routeMessage(chatModel(), transcriptFor(messages));
   const timeOff = route === "time_off" || route === "both";
+  const schedule = timeOff || route === "schedule";
   const policy = route === "policy" || route === "both";
 
   // 2. That agent answers, with only its own tools.
@@ -114,6 +116,7 @@ export async function POST(req: Request) {
       role: me.role,
       company: me.company.name,
       today,
+      time: timeIn(me.company.timezone),
       weekday: new Intl.DateTimeFormat("en-GB", {
         timeZone: "UTC",
         weekday: "long",
@@ -123,6 +126,7 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(textOnly(messages)),
     tools: {
       ...(timeOff ? timeOffTools(me) : {}),
+      ...(schedule ? scheduleTools(me, today) : {}),
       ...(policy ? policyTools() : {}),
     },
     stopWhen: isStepCount(6), // at most 6 model/tool rounds per message

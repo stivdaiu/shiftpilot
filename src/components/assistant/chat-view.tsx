@@ -17,6 +17,7 @@ import type {
   SearchHandbookResult,
 } from "@/lib/ai/policy-tools";
 import { formatRange, plural } from "@/lib/leave";
+import { isDate, weekLabel } from "@/lib/schedule";
 import { Button } from "@/components/button";
 import { cn } from "@/lib/utils";
 import {
@@ -43,6 +44,10 @@ const TOOL_LABELS: Record<string, [string, string]> = {
   list_my_requests: ["Looking at your requests…", "Looked at your requests"],
   check_team_availability: ["Checking who is off…", "Checked who is off"],
   prepare_leave_request: ["Preparing your request…", "Prepared your request"],
+  get_my_shifts: ["Looking at your shifts…", "Looked at your shifts"],
+  get_day_schedule: ["Checking who works…", "Checked who works"],
+  get_week_schedule: ["Looking at the schedule…", "Looked at the schedule"],
+  find_cover: ["Looking for cover…", "Looked for cover"],
   search_handbook: ["Reading the handbook…", "Read the handbook"],
 };
 
@@ -285,7 +290,7 @@ function withCitations(text: string, numberOf: (ref: string) => number | null) {
     .replace(/\s+(\[S\d)/g, "$1")
     .split(/(\[S\d+(?:\s*,\s*S\d+)*\])/g);
   return pieces.map((piece, i) => {
-    if (!/^\[S\d/.test(piece)) return piece;
+    if (!/^\[S\d/.test(piece)) return withScheduleLinks(piece, i);
     const numbers = [
       ...new Set(
         piece
@@ -303,6 +308,23 @@ function withCitations(text: string, numberOf: (ref: string) => number | null) {
         {n}
       </sup>
     ));
+  });
+}
+
+// "/schedule?week=2026-12-21" in an answer becomes a link. Only this address, nothing else.
+function withScheduleLinks(text: string, key: number) {
+  return text.split(/(\/schedule\?week=\d{4}-\d{2}-\d{2})/g).map((piece, i) => {
+    if (!piece.startsWith("/schedule?week=")) return piece;
+    const week = piece.slice(-10);
+    return (
+      <Link
+        key={`${key}-${i}`}
+        href={piece}
+        className="font-semibold text-ink underline underline-offset-2"
+      >
+        {isDate(week) ? `Schedule, ${weekLabel(week)}` : "Schedule"}
+      </Link>
+    );
   });
 }
 

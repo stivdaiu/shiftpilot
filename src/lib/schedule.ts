@@ -17,6 +17,11 @@ export type ShiftTemplate = {
   archived: boolean;
 };
 
+// Where a row of the schedule comes from. "holiday" is a public holiday: a day off for
+// everyone, unless a planner changes that day (then it's "changed").
+export type ShiftSource =
+  "regular" | "changed" | "day_off" | "time_off" | "holiday";
+
 // One shift on the schedule.
 export type ScheduleShift = {
   start: string;
@@ -33,6 +38,7 @@ export type ScheduleDay = {
   changed: boolean; // this day differs from the regular week
   dayOff: boolean; // changed to a day off
   timeOff: string | null; // approved time off: the leave type ("Annual leave")
+  holiday: string | null; // public holiday without a shift: its name ("Christmas Day")
   note: string | null; // the planner's note on a changed day
 };
 
@@ -103,6 +109,7 @@ export const emptyDay = (): ScheduleDay => ({
   changed: false,
   dayOff: false,
   timeOff: null,
+  holiday: null,
   note: null,
 });
 

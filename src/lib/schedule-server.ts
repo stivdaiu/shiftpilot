@@ -11,6 +11,7 @@ import {
   type ScheduleWarning,
   type ShiftColor,
   type ShiftInput,
+  type ShiftSource,
   type ShiftTemplate,
 } from "@/lib/schedule";
 import type { Role } from "@/lib/team";
@@ -57,7 +58,7 @@ type ShiftFields = {
   hours: number | null;
   template_name: string | null;
   color: string | null;
-  source: "regular" | "changed" | "day_off" | "time_off";
+  source: ShiftSource;
   note: string | null;
 };
 
@@ -78,6 +79,7 @@ function addToDay(
   r: ShiftFields & { template_id?: string | null },
 ) {
   if (r.source === "time_off") day.timeOff = r.note ?? "Time off";
+  if (r.source === "holiday") day.holiday = r.note ?? "Public holiday";
   if (r.source === "day_off") {
     day.changed = true;
     day.dayOff = true;

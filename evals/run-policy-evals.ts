@@ -111,6 +111,7 @@ async function main() {
           company: "Café Tirana",
           today: "2026-12-10",
           weekday: "Thursday",
+          time: "10:00",
           leaveTypes: [],
         }),
         prompt: c.question,

@@ -416,9 +416,17 @@ function DayCell({
       ? info.shifts.map(formatShift).join(", ")
       : info.dayOff
         ? "day off"
-        : "nothing planned";
+        : info.holiday
+          ? `public holiday, ${info.holiday}`
+          : "nothing planned";
   const content = (
     <span className="flex flex-col gap-1">
+      {info.holiday && (
+        <span className="block rounded-[4px] bg-canvas px-2 py-1.5 text-left text-xs font-medium text-muted ring-1 ring-inset ring-line">
+          {info.holiday}
+          <span className="block text-[11px] font-normal">public holiday</span>
+        </span>
+      )}
       {info.dayOff && (
         <span className="block rounded-[4px] border border-dashed border-line px-2 py-1 text-xs font-medium text-muted">
           Day off
@@ -753,7 +761,9 @@ function DayPanel({
 
         {shifts.length === 0 ? (
           <p className="rounded-md border border-dashed border-line px-3 py-3 text-sm text-muted">
-            Day off: no shifts on this day.
+            {info.holiday
+              ? `Public holiday: ${info.holiday}. Add a shift if they work that day.`
+              : "Day off: no shifts on this day."}
           </p>
         ) : (
           <ShiftList

@@ -330,6 +330,11 @@ function MyShifts({
                   {d.timeOff && (
                     <span className="text-sm text-muted">{d.timeOff}</span>
                   )}
+                  {d.holiday && (
+                    <span className="text-sm text-muted">
+                      {d.holiday} · public holiday
+                    </span>
+                  )}
                   {d.dayOff && (
                     <span className="text-sm text-muted">Day off</span>
                   )}

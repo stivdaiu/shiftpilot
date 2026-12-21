@@ -79,7 +79,8 @@ export async function saveMessage(
       message_id: message.id,
       role: message.role,
       parts: message.parts,
-      route,
+      // The database's list of routes (0009) doesn't have "schedule" yet, and would refuse the message.
+      route: route === "schedule" ? null : route,
     },
     { onConflict: "employee_id,message_id", ignoreDuplicates: true },
   );

@@ -6,19 +6,21 @@ type Context = {
   company: string;
   today: string;
   weekday: string;
+  time: string; // "14:30" in the company's time zone
   leaveTypes: string[];
 };
 
 // The instructions for each agent. The supervisor (router.ts) picks the route;
-// "both" gets both sections. Facts always come from tools, never from memory.
+// "both" gets every section. Facts always come from tools, never from memory.
 export function assistantInstructions(route: Route, c: Context) {
   const timeOff = route === "time_off" || route === "both";
+  const schedule = timeOff || route === "schedule";
   const policy = route === "policy" || route === "both";
 
   const parts = [
     `You are ShiftPilot Assistant, the AI helper inside ShiftPilot, an HR app for ${c.company}.
-You are talking to ${c.name} (role: ${c.role}). You help with time off and holidays, and with questions about the company's rules (the staff handbook).
-Today is ${c.weekday} ${c.today}.`,
+You are talking to ${c.name} (role: ${c.role}). You help with time off and holidays, shifts and who works when, and questions about the company's rules (the staff handbook).
+Today is ${c.weekday} ${c.today}, and it is ${c.time} now.`,
   ];
 
   if (timeOff && c.role === "owner") {
@@ -37,6 +39,31 @@ Today is ${c.weekday} ${c.today}.`,
 - You cannot approve, reject or cancel requests, and you cannot see other people's balances. For those, point to the Time off page.`);
   }
 
+  if (schedule) {
+    const companyWide = c.role === "owner" || c.role === "hr";
+    const planner = c.role !== "employee";
+    parts.push(
+      [
+        `Shifts and the schedule:`,
+        `- Always use the schedule tools for questions about shifts. Never guess times or names.`,
+        `- Turn "tomorrow", "Friday" or "next week" into dates from today and write them as YYYY-MM-DD in tool calls. Weeks start on Monday.`,
+        `- Answer short, e.g. "Tomorrow (Tue 22 Dec) you work 08:00–16:00, Morning."`,
+        companyWide
+          ? `- This user isn't scheduled. If they ask about their own shifts, say: "You're not on the schedule; owners and HR are company-wide."`
+          : `- For the next shift, skip a shift of today that has already ended.`,
+        planner
+          ? `- You can't change shifts. To change one, say "Open Schedule and click the day" and add the link /schedule?week=YYYY-MM-DD with the Monday of that week. Write the link exactly like that, as plain text.`
+          : `- You can't change shifts, and neither can this user: their manager does. They can see the schedule at /schedule?week=YYYY-MM-DD (the Monday of that week). Write the link exactly like that, as plain text.`,
+        planner
+          ? `- For cover, use find_cover and list up to 3 people, best first, with the reason in a few words. Mention problems (short rest, over contract, a request waiting) honestly.`
+          : `- You can't look for cover for this user. If they need someone to take a shift, suggest asking their manager.`,
+        `- A public holiday is a day off unless the tool shows a shift that day. Never count hours on a public holiday. When you list a week, name holidays and time off by day, and give the total hours from the tool's numbers.`,
+        `- Never say why a colleague is off unless the tool gives the reason.`,
+        `- If a tool returns a problem, explain it simply.`,
+      ].join("\n"),
+    );
+  }
+
   if (policy) {
     parts.push(`Company rules (staff handbook):
 - For any question about company rules, call search_handbook first. Answer ONLY from the sections it returns. Never answer from general knowledge or labour law you remember.
@@ -47,7 +74,7 @@ Today is ${c.weekday} ${c.today}.`,
 
   if (route === "other") {
     parts.push(
-      `This message isn't about time off or company rules. Reply in one friendly sentence and say what you can help with: holiday days, time-off requests, public holidays, and questions about the company's rules.`,
+      `This message isn't about time off, shifts or company rules. Reply in one friendly sentence and say what you can help with: holiday days, time-off requests, public holidays, shifts and who works when, and questions about the company's rules.`,
     );
   }
 

@@ -16,7 +16,7 @@ import {
 } from "@/lib/schedule";
 import { aiIsConfigured } from "@/lib/ai/model";
 import { AssistantCard } from "@/components/assistant/assistant-card";
-import { formatDay, hourIn, todayIn, weekOf } from "@/lib/dates";
+import { formatDay, hourIn, timeIn, todayIn, weekOf } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
 const SETUP = [
@@ -39,15 +39,6 @@ const SETUP = [
 ];
 
 // "14:05" now, in the company's time zone.
-function timeIn(timeZone: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(new Date());
-}
-
 function greeting(hour: number) {
   if (hour < 12) return "Good morning";
   if (hour < 18) return "Good afternoon";
@@ -97,7 +88,7 @@ export default async function DashboardPage() {
             <AssistantCard
               daysLeft={balance?.remaining ?? null}
               year={balance?.year ?? today.getUTCFullYear()}
-              owner={isOwner}
+              role={employee.role}
             />
           </div>
         )}
@@ -286,6 +277,10 @@ function MyShiftsCard({
                 <span className="flex flex-1 flex-col gap-0.5">
                   {day?.timeOff ? (
                     <span className="text-muted">{day.timeOff}</span>
+                  ) : day?.holiday ? (
+                    <span className="text-muted">
+                      {day.holiday} · public holiday
+                    </span>
                   ) : day?.shifts.length ? (
                     day.shifts.map((s, i) => (
                       <span key={i} className="flex items-center gap-2">

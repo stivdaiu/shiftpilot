@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowUp, Sparkles } from "lucide-react";
 import { plural } from "@/lib/leave";
+import type { Role } from "@/lib/team";
 import { useAssistant } from "./assistant-context";
 
 const QUICK_QUESTIONS = [
@@ -19,16 +20,33 @@ const OWNER_QUESTIONS = [
   "Is overtime paid extra?",
 ];
 
+// Schedule questions: owner and HR have no shifts of their own; staff don't look for cover.
+const NEXT_SHIFT = "When is my next shift?";
+const PLANNER_QUESTIONS = [
+  "Who works tomorrow evening?",
+  "Who can cover Saturday 16:00–24:00?",
+];
+
+// At most 4, the schedule questions first.
+function questionsFor(role: Role) {
+  return [
+    ...(role === "owner" || role === "hr" ? [] : [NEXT_SHIFT]),
+    ...(role === "employee" ? [] : PLANNER_QUESTIONS),
+    ...(role === "owner" ? OWNER_QUESTIONS : QUICK_QUESTIONS),
+  ].slice(0, 4);
+}
+
 // The assistant on the dashboard: type here and the chat opens beside the page with the answer.
 export function AssistantCard({
   daysLeft,
   year,
-  owner = false,
+  role,
 }: {
   daysLeft: number | null;
   year: number;
-  owner?: boolean;
+  role: Role;
 }) {
+  const owner = role === "owner";
   const { open, busy } = useAssistant();
   const [question, setQuestion] = useState("");
 
@@ -50,8 +68,8 @@ export function AssistantCard({
           </h2>
           <p className="mt-2 max-w-md text-sm text-white/70">
             {owner
-              ? "Ask who is off, about public holidays, or about the company’s rules."
-              : "Ask about your holiday days, ask for time off, or ask about the company’s rules. It prepares requests, you send them."}
+              ? "Ask who works or is off, about public holidays, or about the company’s rules."
+              : "Ask about shifts and your holiday days, ask for time off, or ask about the company’s rules. It prepares requests, you send them."}
           </p>
         </div>
         {daysLeft !== null && (
@@ -102,7 +120,7 @@ export function AssistantCard({
       </form>
 
       <ul className="mt-3 flex flex-wrap gap-2">
-        {(owner ? OWNER_QUESTIONS : QUICK_QUESTIONS).map((q) => (
+        {questionsFor(role).map((q) => (
           <li key={q}>
             <button
               type="button"

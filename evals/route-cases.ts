@@ -34,7 +34,7 @@ export const ROUTE_CASES: RouteCase[] = [
   {
     name: "Who is off",
     message: "Who from my team is off next week?",
-    ok: ["time_off"],
+    ok: ["time_off", "schedule", "both"],
   },
   {
     name: "Book dates",
@@ -50,6 +50,72 @@ export const ROUTE_CASES: RouteCase[] = [
     name: "Ask for days (Albanian)",
     message: "Dua të marr pushim nga 28 deri më 31 dhjetor",
     ok: ["time_off"],
+  },
+
+  // ---- schedule ----
+  {
+    name: "Next shift",
+    message: "When is my next shift?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Work on a day",
+    message: "Do I work on Saturday?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Hours this week",
+    message: "How many hours do I work this week?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Who works",
+    message: "Who is working tomorrow evening?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Who works with me",
+    message: "Who works with me on Friday?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Find cover",
+    message: "Who can cover Sara on Saturday 16–24?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Who is free",
+    message: "Is anyone free on Sunday morning?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Next shift (Albanian)",
+    message: "Kur e kam turnin tjetër?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Who works (Albanian)",
+    message: "Kush punon nesër në mbrëmje?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Work on a holiday",
+    message: "Do I work on Christmas?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Work on a holiday (Albanian)",
+    message: "Kam punë më 25 dhjetor?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Follow-up on a shift",
+    message: "and the one after?",
+    before: [
+      "User: When is my next shift?",
+      "Assistant: Tomorrow (Tue 22 Dec) you work 08:00–16:00, Morning.",
+    ],
+    ok: ["schedule"],
   },
 
   // ---- company rules (handbook) ----
