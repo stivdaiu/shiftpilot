@@ -11,6 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import {
   Bell,
+  CalendarDays,
   CalendarX,
   CircleCheck,
   CircleX,
@@ -40,6 +41,8 @@ const ICONS: Record<NotificationKind, [LucideIcon, string]> = {
   needs_decision: [Inbox, "text-amber"],
   review_requested: [MessageSquare, "text-amber"],
   request_cancelled: [CalendarX, "text-muted"],
+  schedule_published: [CalendarDays, "text-night"],
+  schedule_changed: [CalendarDays, "text-night"],
 };
 
 // New notifications arrive live (Supabase Realtime). If the live connection is down,

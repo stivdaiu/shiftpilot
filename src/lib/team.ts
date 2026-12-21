@@ -71,7 +71,7 @@ const optional = <T extends z.ZodType>(schema: T) =>
     schema.optional(),
   );
 
-export const employeeSchema = z.object({
+const employeeFields = z.object({
   fullName: z.string().trim().min(2, "Enter the person's full name").max(100),
   email: z.email("Enter a valid email").transform((e) => e.toLowerCase()),
   phone: optional(z.string().trim().max(30, "Phone number is too long")),
@@ -94,7 +94,26 @@ export const employeeSchema = z.object({
       .min(0, "Holiday days can't be negative")
       .max(60, "Maximum is 60 days"),
   ),
-  startDate: optional(z.iso.date("Enter a valid date")),
+  startDate: optional(z.iso.date("Enter a valid date")), // only from the Excel import
+});
+
+// Employees and managers always belong to a team. HR is company-wide.
+const hasTeam = (e: { role: string; teamId?: string; teamName?: string }) =>
+  e.role === "hr" || Boolean(e.teamId ?? e.teamName);
+
+// The person form (the same for Add and Edit). Hours per week, holiday days and
+// the start date aren't typed there: the server sets them (hours from the shift).
+export const employeeSchema = employeeFields
+  .omit({ contractHours: true, annualLeaveDays: true, startDate: true })
+  .refine(hasTeam, {
+    message: "Choose a team",
+    path: ["teamId"],
+  });
+
+// The Excel import: the team is given by name, and must already exist.
+export const importEmployeeSchema = employeeFields.refine(hasTeam, {
+  message: "Choose a team (add it on the Team page first)",
+  path: ["teamName"],
 });
 
 export function readEmployeeForm(formData: FormData) {
@@ -106,8 +125,5 @@ export function readEmployeeForm(formData: FormData) {
     jobTitle: get("jobTitle"),
     role: get("role"),
     teamId: get("teamId"),
-    contractHours: get("contractHours"),
-    annualLeaveDays: get("annualLeaveDays"),
-    startDate: get("startDate"),
   };
 }

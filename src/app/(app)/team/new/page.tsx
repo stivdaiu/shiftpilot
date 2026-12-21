@@ -2,8 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
-import { getCompanySettings } from "@/lib/company-server";
 import { listTeams } from "@/lib/team-server";
+import { listTemplates } from "@/lib/schedule-server";
 import { EmployeeForm } from "../employee-form";
 
 export default async function NewEmployeePage() {
@@ -11,10 +11,7 @@ export default async function NewEmployeePage() {
   if (!me) redirect("/onboarding");
   if (me.role !== "owner" && me.role !== "hr") redirect("/team");
 
-  const [teams, settings] = await Promise.all([
-    listTeams(),
-    getCompanySettings(me.company.id),
-  ]);
+  const [teams, templates] = await Promise.all([listTeams(), listTemplates()]);
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-8 lg:px-10 lg:py-12">
@@ -29,11 +26,7 @@ export default async function NewEmployeePage() {
         Next, you&apos;ll get an invite link to send them.
       </p>
       <section className="mt-8 rounded-xl border border-line bg-surface p-5 sm:p-8">
-        <EmployeeForm
-          teams={teams}
-          companyLeaveDays={settings.annualLeaveDays}
-          canEdit
-        />
+        <EmployeeForm teams={teams} canEdit templates={templates} />
       </section>
     </div>
   );

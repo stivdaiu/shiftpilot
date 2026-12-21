@@ -7,15 +7,17 @@ import { buttonClasses } from "@/components/button";
 export function SubmitButton({
   children,
   pendingText,
+  disabled = false,
 }: {
   children: React.ReactNode;
   pendingText: string;
+  disabled?: boolean;
 }) {
   const { pending } = useFormStatus();
   return (
     <button
       type="submit"
-      disabled={pending}
+      disabled={pending || disabled}
       className={buttonClasses({ size: "lg", className: "w-full" })}
     >
       {pending ? pendingText : children}

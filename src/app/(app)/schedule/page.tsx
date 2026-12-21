@@ -1,0 +1,475 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { io } from "next/cache";
+import { ChevronLeft, ChevronRight, Clock3, Users } from "lucide-react";
+import { getCurrentEmployee, type CurrentEmployee } from "@/lib/auth";
+import { getEmployee, listEmployees, listTeams } from "@/lib/team-server";
+import { listHolidaysBetween } from "@/lib/leave-server";
+import {
+  getMyShifts,
+  getWeekSchedule,
+  listTemplates,
+  listWarnings,
+} from "@/lib/schedule-server";
+import {
+  addDays,
+  COLOR_CLASSES,
+  COLOR_LABELS,
+  formatHours,
+  formatShift,
+  isDate,
+  mondayOf,
+  NO_TEAM,
+  relativeDay,
+  weekDays,
+  weekLabel,
+  type ScheduleDay,
+  type SchedulePerson,
+} from "@/lib/schedule";
+import { todayIn } from "@/lib/dates";
+import { buttonClasses } from "@/components/button";
+import { cn } from "@/lib/utils";
+import { ScheduleBoard } from "./schedule-board";
+import { DefaultTemplatesButton } from "./default-templates-button";
+
+type Props = { searchParams: Promise<{ week?: string; team?: string }> };
+
+// /schedule
+//   owner / HR -> plan any team (team picker), and the people without a team
+//   manager    -> plan their own team
+//   employee   -> their next shifts, and their team's week (read-only)
+// Each person has a regular week that repeats; planners change one day, or the
+// regular week from a date. Nothing to publish: people always see their schedule.
+export default async function SchedulePage({ searchParams }: Props) {
+  const me = await getCurrentEmployee();
+  if (!me) redirect("/onboarding");
+
+  await io(); // "today" depends on the current time
+  const today = todayIn(me.company.timezone).toISOString().slice(0, 10);
+  const params = await searchParams;
+  const start = mondayOf(isDate(params.week) ? params.week : today);
+
+  return me.role === "employee" ? (
+    <EmployeeSchedule me={me} today={today} start={start} />
+  ) : (
+    <PlannerSchedule me={me} today={today} start={start} team={params.team} />
+  );
+}
+
+// ---------- Planner view ----------
+
+async function PlannerSchedule({
+  me,
+  today,
+  start,
+  team: teamParam,
+}: {
+  me: CurrentEmployee;
+  today: string;
+  start: string;
+  team?: string;
+}) {
+  const companyWide = me.role === "owner" || me.role === "hr";
+  const [employees, teams] = await Promise.all([
+    listEmployees(),
+    companyWide ? listTeams() : Promise.resolve([]),
+  ]);
+
+  // Owner and HR aren't scheduled; inactive people neither.
+  const plannable = employees.filter(
+    (e) =>
+      (e.role === "manager" || e.role === "employee") &&
+      e.status !== "inactive",
+  );
+  const self = employees.find((e) => e.id === me.id);
+  const options: { key: string; label: string }[] = companyWide
+    ? [
+        ...teams.map((t) => ({ key: t.id, label: t.name })),
+        ...(plannable.some((e) => e.teamId === null)
+          ? [{ key: NO_TEAM, label: "Not in a team" }]
+          : []),
+      ]
+    : self?.teamId
+      ? [{ key: self.teamId, label: self.teamName ?? "Your team" }]
+      : [];
+  const selected =
+    options.find((o) => o.key === teamParam) ?? options[0] ?? null;
+
+  const href = (week: string, team = selected?.key) =>
+    `/schedule?week=${week}${team && companyWide ? `&team=${team}` : ""}`;
+
+  if (!selected) {
+    return (
+      <Shell>
+        <Header />
+        <section className="mt-8 rounded-xl border border-line bg-surface p-6">
+          <h2 className="font-semibold text-ink">No one to schedule yet</h2>
+          <p className="mt-1 text-sm text-muted">
+            Add your managers and staff first. Owner and HR aren’t scheduled.
+          </p>
+          <Link href="/team" className={buttonClasses({ className: "mt-4" })}>
+            <Users className="size-4" aria-hidden="true" /> Go to Team
+          </Link>
+        </section>
+      </Shell>
+    );
+  }
+
+  const team = selected.key === NO_TEAM ? null : selected.key;
+  const days = weekDays(start);
+  const [people, warnings, templates, holidays] = await Promise.all([
+    getWeekSchedule(team, start),
+    listWarnings(team, start),
+    listTemplates(),
+    listHolidaysBetween(start, days[6]),
+  ]);
+
+  return (
+    <Shell>
+      <Header
+        intro={
+          companyWide
+            ? "Each person has a regular week that repeats. Change one day, or the regular week from a date. People see changes right away."
+            : `${selected.label}: each person has a regular week that repeats. Change one day, or the regular week from a date.`
+        }
+        action={
+          <Link
+            href="/schedule/templates"
+            className={buttonClasses({ variant: "secondary" })}
+          >
+            <Clock3 className="size-4" aria-hidden="true" /> Templates
+          </Link>
+        }
+      />
+
+      {companyWide && options.length > 1 && (
+        <nav aria-label="Choose a team" className="mt-6 flex flex-wrap gap-2">
+          {options.map((o) => (
+            <Link
+              key={o.key}
+              href={href(start, o.key)}
+              aria-current={o.key === selected.key ? "page" : undefined}
+              className={cn(
+                "inline-flex items-center rounded-full border px-3.5 py-1.5 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50",
+                o.key === selected.key
+                  ? "border-ink bg-ink text-surface"
+                  : "border-line bg-surface text-ink hover:border-ink",
+              )}
+            >
+              {o.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      <div className="mt-6">
+        <WeekNav start={start} today={today} href={href} />
+      </div>
+
+      {templates.length === 0 && (
+        <section className="mt-6 rounded-xl border border-amber/50 bg-amber/10 p-5">
+          <h2 className="font-semibold text-ink">
+            Start with three common shifts
+          </h2>
+          <p className="mt-1 text-sm text-text">
+            Morning 08:00–16:00, Evening 16:00–24:00 and Night 00:00–08:00. You
+            can change them later, or{" "}
+            <Link
+              href="/schedule/templates"
+              className="font-medium text-ink underline underline-offset-2"
+            >
+              make your own
+            </Link>
+            .
+          </p>
+          <div className="mt-4">
+            <DefaultTemplatesButton />
+          </div>
+        </section>
+      )}
+
+      {people.length === 0 ? (
+        <p className="mt-6 rounded-xl border border-line bg-surface px-5 py-6 text-sm text-muted">
+          No one in {selected.label} to schedule.{" "}
+          {companyWide && (
+            <Link href="/team" className="font-medium text-ink underline">
+              Add people to the team
+            </Link>
+          )}
+        </p>
+      ) : (
+        <ScheduleBoard
+          days={days}
+          today={today}
+          people={people}
+          templates={templates}
+          holidays={Object.fromEntries(holidays.map((h) => [h.day, h.name]))}
+          warnings={warnings}
+          editable
+          meId={me.id}
+        />
+      )}
+      <Legend />
+    </Shell>
+  );
+}
+
+// ---------- Employee view ----------
+
+async function EmployeeSchedule({
+  me,
+  today,
+  start,
+}: {
+  me: CurrentEmployee;
+  today: string;
+  start: string;
+}) {
+  const days = weekDays(start);
+  const self = await getEmployee(me.id);
+  const team = self?.teamId ?? null;
+
+  const [upcoming, teamWeek, holidays] = await Promise.all([
+    getMyShifts(today, addDays(today, 13)),
+    team ? getWeekSchedule(team, start) : null,
+    listHolidaysBetween(start, days[6]),
+  ]);
+  // Without a team, the week shows only their own row.
+  const people: SchedulePerson[] = teamWeek ?? [
+    {
+      id: me.id,
+      name: me.fullName,
+      role: "employee",
+      contractHours: null,
+      days: await getMyShifts(start, days[6]),
+    },
+  ];
+  const href = (week: string) => `/schedule?week=${week}`;
+
+  return (
+    <Shell>
+      <Header intro="Your shifts, and who works with you this week." />
+
+      <MyShifts days={upcoming} today={today} />
+
+      <section aria-labelledby="team-week" className="mt-10">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="team-week" className="font-semibold text-ink">
+            {self?.teamName ? `${self.teamName} this week` : "Your week"}
+          </h2>
+          <WeekNav start={start} today={today} href={href} />
+        </div>
+        <ScheduleBoard
+          days={days}
+          today={today}
+          people={people}
+          templates={[]}
+          holidays={Object.fromEntries(holidays.map((h) => [h.day, h.name]))}
+          warnings={[]}
+          editable={false}
+          meId={me.id}
+        />
+      </section>
+    </Shell>
+  );
+}
+
+// The next 14 days of the person's own shifts, by day.
+function MyShifts({
+  days,
+  today,
+}: {
+  days: Record<string, ScheduleDay>;
+  today: string;
+}) {
+  const entries = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
+  const total = entries.reduce(
+    (h, [, d]) => h + d.shifts.reduce((x, s) => x + s.hours, 0),
+    0,
+  );
+  const anyShift = entries.some(([, d]) => d.shifts.length > 0);
+
+  return (
+    <section
+      aria-labelledby="my-shifts"
+      className="mt-8 rounded-xl border border-line bg-surface"
+    >
+      <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4">
+        <h2 id="my-shifts" className="font-semibold text-ink">
+          My shifts
+        </h2>
+        <span className="type-condensed text-sm font-semibold text-muted">
+          Next 14 days{anyShift && ` · ${formatHours(total)}`}
+        </span>
+      </div>
+      {!anyShift ? (
+        <p className="px-5 py-6 text-sm text-muted">
+          No shifts planned for you yet.
+        </p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {entries.map(([day, d]) => {
+            const soon = day === today || day === addDays(today, 1);
+            return (
+              <li
+                key={day}
+                className={cn(
+                  "flex flex-wrap items-start gap-x-4 gap-y-2 px-5 py-3",
+                  day === today && "bg-amber/[0.06]",
+                )}
+              >
+                <span
+                  className={cn(
+                    "type-condensed w-28 shrink-0 font-semibold",
+                    soon ? "text-ink" : "text-muted",
+                  )}
+                >
+                  {relativeDay(day, today)}
+                </span>
+                <span className="flex flex-1 flex-col gap-1.5">
+                  {d.timeOff && (
+                    <span className="text-sm text-muted">{d.timeOff}</span>
+                  )}
+                  {d.dayOff && (
+                    <span className="text-sm text-muted">Day off</span>
+                  )}
+                  {d.shifts.map((s, i) => (
+                    <span
+                      key={i}
+                      className={cn(
+                        "flex flex-wrap items-baseline gap-x-2 rounded-[4px] border-l-[3px] px-2.5 py-1.5",
+                        COLOR_CLASSES[s.color],
+                      )}
+                    >
+                      <span className="type-condensed font-semibold text-ink">
+                        {formatShift(s)}
+                      </span>
+                      {s.templateName && (
+                        <span className="text-sm text-text">
+                          {s.templateName}
+                        </span>
+                      )}
+                      <span className="text-sm text-muted">
+                        {formatHours(s.hours)}
+                      </span>
+                    </span>
+                  ))}
+                  {d.changed && d.note && (
+                    <span className="text-sm text-muted">{d.note}</span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// ---------- Shared pieces ----------
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mx-auto w-full max-w-7xl px-5 py-8 lg:px-10 lg:py-12">
+      {children}
+    </div>
+  );
+}
+
+function Header({
+  intro,
+  action,
+}: {
+  intro?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <header className="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 className="type-display text-3xl">Schedule</h1>
+        {intro && <p className="mt-2 max-w-2xl text-muted">{intro}</p>}
+      </div>
+      {action}
+    </header>
+  );
+}
+
+function WeekNav({
+  start,
+  today,
+  href,
+}: {
+  start: string;
+  today: string;
+  href: (week: string) => string;
+}) {
+  return (
+    <nav aria-label="Choose week" className="flex items-center gap-2">
+      <Link
+        href={href(addDays(start, -7))}
+        className={buttonClasses({ variant: "secondary", size: "sm" })}
+        aria-label="Previous week"
+      >
+        <ChevronLeft className="size-4" aria-hidden="true" />
+      </Link>
+      <h2 className="type-condensed min-w-44 text-center text-xl font-semibold text-ink">
+        {weekLabel(start)}
+      </h2>
+      <Link
+        href={href(addDays(start, 7))}
+        className={buttonClasses({ variant: "secondary", size: "sm" })}
+        aria-label="Next week"
+      >
+        <ChevronRight className="size-4" aria-hidden="true" />
+      </Link>
+      {start !== mondayOf(today) && (
+        <Link
+          href={href(mondayOf(today))}
+          className="ml-1 text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
+        >
+          This week
+        </Link>
+      )}
+    </nav>
+  );
+}
+
+const COLORS = ["morning", "evening", "night", "other"] as const;
+
+function Legend() {
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
+      {COLORS.map((c) => (
+        <span key={c} className="flex items-center gap-2">
+          <span
+            className={cn(
+              "inline-block h-3 w-5 rounded-sm border-l-[3px]",
+              COLOR_CLASSES[c],
+            )}
+            aria-hidden="true"
+          />
+          {COLOR_LABELS[c]}
+        </span>
+      ))}
+      <span className="flex items-center gap-2">
+        <span className="size-1.5 rounded-full bg-amber" aria-hidden="true" />
+        Changed day
+      </span>
+      <span className="flex items-center gap-2">
+        <span
+          className="inline-block h-3 w-5 rounded-sm bg-canvas ring-1 ring-inset ring-line"
+          aria-hidden="true"
+        />
+        Time off
+      </span>
+      <span className="flex items-center gap-2">
+        <span
+          className="inline-block h-3 w-5 rounded-sm bg-amber/15"
+          aria-hidden="true"
+        />
+        Public holiday
+      </span>
+    </div>
+  );
+}

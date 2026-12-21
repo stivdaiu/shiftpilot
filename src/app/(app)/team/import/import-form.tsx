@@ -6,7 +6,7 @@ import Papa from "papaparse";
 import { readSheet } from "read-excel-file/browser";
 import { Download, FileSpreadsheet } from "lucide-react";
 import { rowsToRecords, type ImportRecord } from "@/lib/import";
-import { employeeSchema, ROLE_LABELS } from "@/lib/team";
+import { importEmployeeSchema, ROLE_LABELS } from "@/lib/team";
 import { importEmployees, type ImportResult } from "./actions";
 import { Badge } from "@/components/badge";
 import { Button, buttonClasses } from "@/components/button";
@@ -27,7 +27,7 @@ async function readRows(file: File): Promise<unknown[][]> {
 function check(records: ImportRecord[]): Checked[] {
   const seen = new Set<string>();
   return records.map((record) => {
-    const parsed = employeeSchema.safeParse(record);
+    const parsed = importEmployeeSchema.safeParse(record);
     if (!parsed.success)
       return { record, error: parsed.error.issues[0].message };
     if (seen.has(parsed.data.email))

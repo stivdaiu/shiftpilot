@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentEmployee } from "@/lib/auth";
-import { employeeSchema } from "@/lib/team";
+import { importEmployeeSchema } from "@/lib/team";
+import { todayIn } from "@/lib/dates";
 
 export type ImportResult = {
   error?: string;
@@ -28,12 +29,13 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
 
   const supabase = await createClient();
   const skipped: NonNullable<ImportResult["skipped"]> = [];
-  const valid: { line: number; data: z.infer<typeof employeeSchema> }[] = [];
+  const valid: { line: number; data: z.infer<typeof importEmployeeSchema> }[] =
+    [];
   const seen = new Set<string>();
 
   list.data.forEach((raw, i) => {
     const line = Number(raw.line) || i + 2;
-    const parsed = employeeSchema.safeParse(raw);
+    const parsed = importEmployeeSchema.safeParse(raw);
     const who = raw.fullName || raw.email || "(no name)";
     if (!parsed.success)
       return skipped.push({
@@ -99,7 +101,6 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
     let reason: string | null = null;
     if (e.teamName && e.role !== "hr" && !team)
       reason = `Team “${e.teamName}” doesn’t exist. Add it on the Team page first.`;
-    else if (e.role === "manager" && !team) reason = "A manager needs a team";
     else if (e.role === "manager" && team && managerTaken.has(team.team_id))
       reason = `${team.name} already has a manager`;
     if (reason) {
@@ -113,6 +114,8 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
   if (!valid.length)
     return { added: 0, skipped: skipped.sort((a, b) => a.line - b.line) };
 
+  // The file's start date when given, otherwise the day they're added.
+  const today = todayIn(me.company.timezone).toISOString().slice(0, 10);
   const { error } = await supabase.from("employees").insert(
     valid.map(({ line, data: e }) => ({
       company_id: me.company.id,
@@ -124,7 +127,7 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
       team_id: teamIds.get(line) ?? null,
       contract_hours_per_week: e.contractHours,
       annual_leave_days: e.annualLeaveDays ?? null,
-      start_date: e.startDate ?? null,
+      start_date: e.startDate ?? today,
     })),
   );
   if (error) return { error: error.message };

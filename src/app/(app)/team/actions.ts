@@ -7,6 +7,10 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getEmployee } from "@/lib/team-server";
 import { employeeSchema, readEmployeeForm } from "@/lib/team";
+import { z } from "zod";
+import { getRegularWeek, listTemplates } from "@/lib/schedule-server";
+import { summarizeRegular, weeklyHours } from "@/lib/schedule";
+import { todayIn } from "@/lib/dates";
 import type { FormState } from "@/app/(auth)/actions";
 
 async function requireManager() {
@@ -30,6 +34,43 @@ export async function saveEmployee(
   const id = formData.get("id")?.toString();
   const supabase = await createClient();
 
+  // The regular shift (HR isn't scheduled; the form never sends the owner's role).
+  // Checked before anything is saved.
+  const scheduled = e.role !== "hr";
+  const shift = scheduled ? await readShift(formData) : null;
+  if (shift && "error" in shift) return { error: shift.error };
+
+  // Editing: today's regular week, to see if the shift changed (owner/HR have none).
+  const current = id ? await getEmployee(id) : null;
+  if (id && !current) return { error: "This person was not found." };
+  const onShift =
+    shift !== null && current?.role !== "owner" && current?.role !== "hr";
+  const today = scheduleToday(me.company.timezone);
+  const before =
+    current && onShift
+      ? summarizeRegular(await getRegularWeek(current.id, today))
+      : null;
+  const sameShift =
+    before !== null &&
+    shift !== null &&
+    before.templateId === shift.templateId &&
+    (shift.templateId === "" || before.days.join() === shift.days.join());
+
+  // The server decides the hours. With a shift: the shift type's length × work days.
+  // Without one (or a week with different shifts on some days, left as it is):
+  // 40 for a new person, and an edit keeps the saved value.
+  let contractHours: number | undefined = id ? undefined : 40;
+  if (shift?.template && !(sameShift && before?.mixed)) {
+    contractHours = weeklyHours(shift.template, shift.days.length);
+    if (contractHours > 80)
+      return {
+        error:
+          "That's more than 80 hours a week. Choose fewer days or a shorter shift.",
+      };
+  }
+
+  // No start_date or annual_leave_days here: an edit never changes them. A new
+  // person starts today, with the company's holiday days (null = the default).
   const values = {
     full_name: e.fullName,
     email: e.email,
@@ -37,14 +78,12 @@ export async function saveEmployee(
     job_title: e.jobTitle ?? null,
     role: e.role,
     team_id: e.role === "hr" ? null : (e.teamId ?? null),
-    contract_hours_per_week: e.contractHours,
-    annual_leave_days: e.annualLeaveDays ?? null,
-    start_date: e.startDate ?? null,
+    ...(contractHours !== undefined && {
+      contract_hours_per_week: contractHours,
+    }),
   };
 
-  if (id) {
-    const current = await getEmployee(id);
-    if (!current) return { error: "This person was not found." };
+  if (id && current) {
     if (current.hasLogin && current.email !== e.email) {
       return {
         error:
@@ -59,18 +98,108 @@ export async function saveEmployee(
     if (error) return { error: friendlyError(error.code, error.message) };
     if (!data?.length) return { error: "You can't edit this person." };
     revalidatePath("/team");
+
+    // Only when the shift or the days changed, so other changes keep a detailed week.
+    if (shift && onShift && !sameShift) {
+      const failed = await setRegularWeek(id, today, shift.week);
+      if (failed) return { notice: `Saved, but the shift wasn't: ${failed}` };
+      revalidatePath("/schedule");
+    }
     return { message: "Changes saved." };
   }
 
   const { data, error } = await supabase
     .from("employees")
-    .insert({ ...values, company_id: me.company.id })
+    .insert({
+      ...values,
+      company_id: me.company.id,
+      start_date: companyToday(me.company.timezone), // the day they're added
+      annual_leave_days: null,
+    })
     .select("id")
     .single();
   if (error) return { error: friendlyError(error.code, error.message) };
 
   revalidatePath("/team");
-  redirect(`/team/${data.id}?added=1`);
+  let next = `/team/${data.id}?added=1`;
+  if (shift && shift.week.length > 0) {
+    const failed = await setRegularWeek(data.id, today, shift.week);
+    if (failed) next += `&shiftError=${encodeURIComponent(failed)}`;
+    else revalidatePath("/schedule");
+  }
+  redirect(next);
+}
+
+// ---------- The person's regular shift ----------
+
+const shiftSchema = z
+  .object({
+    templateId: z.union([
+      z.literal(""),
+      z.uuid("Choose a shift from the list"),
+    ]),
+    days: z.array(z.coerce.number().int().min(1).max(7)),
+  })
+  .refine((s) => s.templateId === "" || s.days.length > 0, {
+    message: "Choose at least one work day, or pick “No shift”.",
+  });
+
+// The chosen shift type and work days, turned into a regular week.
+async function readShift(formData: FormData) {
+  const parsed = shiftSchema.safeParse({
+    templateId: formData.get("shiftTemplateId") ?? "",
+    days: formData.getAll("workDays"),
+  });
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { templateId } = parsed.data;
+  const days = [...new Set(parsed.data.days)].sort();
+  if (templateId === "")
+    return { templateId, days: [], week: [], template: null };
+
+  const template = (await listTemplates()).find((t) => t.id === templateId);
+  if (!template) return { error: "Choose a shift from the list." };
+  return {
+    templateId,
+    days,
+    template,
+    week: days.map((weekday) => ({
+      weekday,
+      start_time: template.start,
+      end_time: template.end,
+      template_id: template.id,
+    })),
+  };
+}
+
+// Returns the database's message when it says no, or null when saved.
+async function setRegularWeek(
+  employeeId: string,
+  fromDay: string,
+  week: unknown[],
+): Promise<string | null> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_regular_week", {
+    emp: employeeId,
+    from_day: fromDay,
+    week,
+  });
+  if (!error) return null;
+  return error.code === "P0001"
+    ? error.message
+    : "Please try again in Schedule.";
+}
+
+// Today in the company's time zone, but never before the database's own date
+// (set_regular_week only accepts today or later).
+function scheduleToday(timeZone: string) {
+  const local = companyToday(timeZone);
+  const utc = new Date().toISOString().slice(0, 10);
+  return local > utc ? local : utc;
+}
+
+// Today in the company's time zone, as YYYY-MM-DD.
+function companyToday(timeZone: string) {
+  return todayIn(timeZone).toISOString().slice(0, 10);
 }
 
 function friendlyError(code: string | undefined, message: string) {

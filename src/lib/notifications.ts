@@ -10,7 +10,9 @@ export type NotificationKind =
   | "decision_changed"
   | "needs_decision"
   | "review_requested"
-  | "request_cancelled";
+  | "request_cancelled"
+  | "schedule_published" // from 0017 (weekly publishing, removed in 0018)
+  | "schedule_changed";
 
 export type NotificationItem = {
   id: string;

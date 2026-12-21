@@ -2,9 +2,11 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
-import { getCompanySettings } from "@/lib/company-server";
 import { getEmployee, listTeams } from "@/lib/team-server";
 import { ROLE_LABELS, STATUS_BADGE } from "@/lib/team";
+import { getRegularWeek, listTemplates } from "@/lib/schedule-server";
+import { summarizeRegular } from "@/lib/schedule";
+import { todayIn } from "@/lib/dates";
 import { Badge } from "@/components/badge";
 import { FormMessage } from "@/components/form-message";
 import { EmployeeForm } from "../employee-form";
@@ -13,7 +15,7 @@ import { StatusPanel } from "./status-panel";
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ added?: string }>;
+  searchParams: Promise<{ added?: string; shiftError?: string }>;
 };
 
 export default async function EmployeePage({ params, searchParams }: Props) {
@@ -21,13 +23,17 @@ export default async function EmployeePage({ params, searchParams }: Props) {
   if (!me) redirect("/onboarding");
 
   const { id } = await params;
-  const { added } = await searchParams;
+  const { added, shiftError } = await searchParams;
   const employee = await getEmployee(id); // RLS: null if they may not see this person
   if (!employee) notFound();
 
-  const [teams, settings] = await Promise.all([
+  // Owner and HR aren't scheduled, so they have no regular week.
+  const scheduled = employee.role !== "owner" && employee.role !== "hr";
+  const today = todayIn(me.company.timezone).toISOString().slice(0, 10);
+  const [teams, templates, regularWeek] = await Promise.all([
     listTeams(),
-    getCompanySettings(me.company.id),
+    listTemplates(),
+    scheduled ? getRegularWeek(employee.id, today) : null,
   ]);
   const canManage =
     (me.role === "owner" || me.role === "hr") &&
@@ -61,6 +67,10 @@ export default async function EmployeePage({ params, searchParams }: Props) {
         />
       )}
 
+      {shiftError && (
+        <FormMessage notice={`Saved, but the shift wasn't: ${shiftError}`} />
+      )}
+
       {canManage && employee.status === "invited" && (
         <InvitePanel
           employeeId={employee.id}
@@ -74,8 +84,9 @@ export default async function EmployeePage({ params, searchParams }: Props) {
         <EmployeeForm
           employee={employee}
           teams={teams}
-          companyLeaveDays={settings.annualLeaveDays}
           canEdit={canManage}
+          templates={templates}
+          regular={regularWeek ? summarizeRegular(regularWeek) : undefined}
         />
       </section>
 

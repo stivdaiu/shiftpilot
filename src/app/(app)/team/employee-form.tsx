@@ -1,32 +1,46 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { saveEmployee } from "./actions";
+import { createDefaultTemplates } from "@/app/(app)/schedule/actions";
 import {
   ASSIGNABLE_ROLES,
   type Employee,
   type Role,
   type TeamInfo,
 } from "@/lib/team";
+import {
+  formatHours,
+  formatShift,
+  shiftHours,
+  WEEKDAYS,
+  weeklyHours,
+  type RegularSummary,
+  type ShiftTemplate,
+} from "@/lib/schedule";
 import type { FormState } from "@/app/(auth)/actions";
+import { buttonClasses } from "@/components/button";
 import { Field } from "@/components/field";
 import { Select } from "@/components/select";
 import { FormMessage } from "@/components/form-message";
 import { SubmitButton } from "@/components/submit-button";
+import { cn } from "@/lib/utils";
 
 type Props = {
   employee?: Employee;
   teams: TeamInfo[];
-  companyLeaveDays: number;
   canEdit: boolean;
+  templates: ShiftTemplate[]; // the shift types in use
+  regular?: RegularSummary; // the edited person's regular week today
 };
 
 export function EmployeeForm({
   employee,
   teams,
-  companyLeaveDays,
   canEdit,
+  templates,
+  regular,
 }: Props) {
   const [state, formAction] = useActionState<FormState, FormData>(
     saveEmployee,
@@ -35,6 +49,32 @@ export function EmployeeForm({
   const isOwner = employee?.role === "owner";
   // The team field depends on the role: owner/HR are company-wide, a manager must pick a team.
   const [role, setRole] = useState<Role>(employee?.role ?? "employee");
+  // Employees and managers need a team, so they can't be saved before one exists.
+  const needsTeam =
+    !isOwner && role !== "owner" && role !== "hr" && teams.length === 0;
+
+  // The regular shift. Kept here, because the hours a week are worked out from it.
+  const initialShift = regular ?? {
+    // a new person: Monday to Friday
+    templateId: "",
+    days: [1, 2, 3, 4, 5],
+    mixed: false,
+  };
+  const [templateId, setTemplateId] = useState(initialShift.templateId);
+  const [days, setDays] = useState(initialShift.days);
+  const scheduled = role !== "owner" && role !== "hr"; // owner and HR aren't scheduled
+  const template = templates.find((t) => t.id === templateId);
+  // A week with different shifts on some days (set in Schedule) keeps its saved
+  // hours, until the shift or the days are changed here.
+  const keepsMixed =
+    initialShift.mixed &&
+    templateId === initialShift.templateId &&
+    [...days].sort().join() === initialShift.days.join();
+  // "40h a week (8h × 5 days)". The server works it out again when saving.
+  const weekLine =
+    template && !keepsMixed && days.length > 0
+      ? `${formatHours(weeklyHours(template, days.length))} a week (${formatHours(shiftHours(template.start, template.end))} × ${days.length} ${days.length === 1 ? "day" : "days"})`
+      : undefined;
 
   return (
     <form action={formAction} className="flex flex-col gap-6">
@@ -96,40 +136,28 @@ export function EmployeeForm({
           <TeamField role={role} teams={teams} employee={employee} />
         </div>
 
-        <div className="grid gap-6 sm:grid-cols-3">
-          <Field
-            label="Hours per week"
-            name="contractHours"
-            type="number"
-            min={0}
-            max={80}
-            step={0.5}
-            defaultValue={employee?.contractHours ?? 40}
-            required
+        {scheduled && (
+          <ShiftFields
+            templates={templates}
+            templateId={templateId}
+            days={days}
+            onTemplate={setTemplateId}
+            onDays={setDays}
+            mixed={initialShift.mixed}
+            isNew={!employee}
+            weekLine={weekLine}
           />
-          <Field
-            label="Holiday days per year"
-            name="annualLeaveDays"
-            type="number"
-            min={0}
-            max={60}
-            defaultValue={employee?.annualLeaveDays ?? ""}
-            placeholder={String(companyLeaveDays)}
-            hint={`Leave empty to use the company default (${companyLeaveDays}).`}
-          />
-          <Field
-            label="Start date"
-            name="startDate"
-            type="date"
-            defaultValue={employee?.startDate ?? ""}
-          />
-        </div>
+        )}
       </fieldset>
 
-      <FormMessage error={state.error} message={state.message} />
+      <FormMessage
+        error={state.error}
+        notice={state.notice}
+        message={state.message}
+      />
       {canEdit && !isOwner && (
         <div className="sm:max-w-56">
-          <SubmitButton pendingText="Saving…">
+          <SubmitButton pendingText="Saving…" disabled={needsTeam}>
             {employee ? "Save changes" : "Add and create invite"}
           </SubmitButton>
         </div>
@@ -138,7 +166,118 @@ export function EmployeeForm({
   );
 }
 
-// Owner/HR: company-wide. Manager: must pick a team (one manager per team). Employee: a team, or none.
+// The person's regular shift: one shift type on the chosen days, from today.
+// Anything more detailed (other shifts on some days) is planned in Schedule.
+function ShiftFields({
+  templates,
+  templateId,
+  days,
+  onTemplate,
+  onDays,
+  mixed,
+  isNew,
+  weekLine,
+}: {
+  templates: ShiftTemplate[];
+  templateId: string;
+  days: number[];
+  onTemplate: (id: string) => void;
+  onDays: (days: number[]) => void;
+  mixed: boolean;
+  isNew: boolean;
+  weekLine?: string; // "40h a week (8h × 5 days)"
+}) {
+  const [adding, startAdding] = useTransition();
+  const [addError, setAddError] = useState<string>();
+
+  if (templates.length === 0) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-sm font-semibold text-ink">Shift</span>
+        <p className="flex flex-wrap items-center gap-3 text-sm text-muted">
+          No shift types yet.
+          <button
+            type="button"
+            disabled={adding}
+            onClick={() =>
+              startAdding(async () => {
+                const result = await createDefaultTemplates();
+                setAddError(result.error);
+              })
+            }
+            className={buttonClasses({ variant: "secondary", size: "sm" })}
+          >
+            {adding ? "Adding…" : "Add Morning, Evening, Night"}
+          </button>
+        </p>
+        {addError && <FormMessage error={addError} />}
+      </div>
+    );
+  }
+
+  const toggle = (d: number) =>
+    onDays(days.includes(d) ? days.filter((x) => x !== d) : [...days, d]);
+
+  return (
+    <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto]">
+      <Select
+        label="Shift"
+        name="shiftTemplateId"
+        value={templateId}
+        onChange={(e) => onTemplate(e.target.value)}
+        hint={
+          mixed
+            ? "Different shifts on some days. Change them in Schedule."
+            : isNew
+              ? "Their regular week, starting today."
+              : "Changes apply from today."
+        }
+      >
+        <option value="">No shift</option>
+        {templates.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name} {formatShift(t)}
+          </option>
+        ))}
+      </Select>
+
+      {templateId && (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-sm font-semibold text-ink">Work days</legend>
+          <div className="mt-1.5 flex gap-1">
+            {WEEKDAYS.map((name, i) => {
+              const d = i + 1;
+              const on = days.includes(d);
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  onClick={() => toggle(d)}
+                  aria-pressed={on}
+                  aria-label={name}
+                  className={cn(
+                    "flex size-11 items-center justify-center rounded-md border text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-amber",
+                    on
+                      ? "border-ink bg-ink text-surface"
+                      : "border-line bg-surface text-muted hover:border-ink hover:text-ink",
+                  )}
+                >
+                  {name.slice(0, 2)}
+                </button>
+              );
+            })}
+          </div>
+          {weekLine && <p className="mt-1 text-sm text-muted">{weekLine}</p>}
+          {days.map((d) => (
+            <input key={d} type="hidden" name="workDays" value={d} />
+          ))}
+        </fieldset>
+      )}
+    </div>
+  );
+}
+
+// Owner/HR: company-wide. Employees and managers must pick a team (one manager per team).
 function TeamField({
   role,
   teams,
@@ -164,16 +303,13 @@ function TeamField({
       <div className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold text-ink">Team</span>
         <p className="text-sm text-muted">
-          No teams yet.{" "}
           <Link
-            href="/team#teams"
+            href="/team?tab=teams"
             className="font-semibold text-ink underline underline-offset-2"
           >
-            Add a team
+            Add a team first
           </Link>
-          {role === "manager"
-            ? " first: a manager needs one."
-            : " if you want to group people (optional)."}
+          , then add people to it.
         </p>
       </div>
     );
@@ -185,10 +321,12 @@ function TeamField({
       label={isManager ? "Team they manage" : "Team"}
       name="teamId"
       defaultValue={employee?.teamId ?? ""}
-      required={isManager}
+      required
       hint={isManager ? "Each team has one manager." : undefined}
     >
-      <option value="">{isManager ? "Choose a team" : "No team"}</option>
+      <option value="" disabled>
+        Choose a team
+      </option>
       {teams.map((t) => {
         const taken =
           isManager && t.managerId !== null && t.managerId !== employee?.id;
