@@ -14,10 +14,14 @@ import {
   relativeDay,
   type ScheduleDay,
 } from "@/lib/schedule";
+import { swapMarks, swapOn, type SwapMark } from "@/lib/swaps";
+import { listActiveSwaps } from "@/lib/swaps-server";
 import { aiIsConfigured } from "@/lib/ai/model";
 import { AssistantCard } from "@/components/assistant/assistant-card";
 import { formatDay, hourIn, timeIn, todayIn, weekOf } from "@/lib/dates";
 import { cn } from "@/lib/utils";
+import { SwapLabel } from "../schedule/swaps/swap-label";
+import { SwapButton } from "../schedule/swaps/swap-panel";
 
 const SETUP = [
   { title: "Create your company", text: "Done. You're the owner.", href: null },
@@ -64,11 +68,12 @@ export default async function DashboardPage() {
   const balance = isOwner ? null : await getBalance().catch(() => null);
   // Owner and HR aren't scheduled, so only managers and staff have a next shift.
   const todayIso = today.toISOString().slice(0, 10);
-  const [nextShift, myDays] = canManage
-    ? [null, null]
+  const [nextShift, myDays, swaps] = canManage
+    ? [null, null, []]
     : await Promise.all([
         getNextShift(todayIso, timeIn(tz)).catch(() => null),
         getMyShifts(todayIso, addDays(todayIso, 6)).catch(() => null),
+        listActiveSwaps(),
       ]);
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
@@ -82,7 +87,14 @@ export default async function DashboardPage() {
       </header>
       {/* A column, so "My shifts" can move to the top on phones */}
       <div className="flex flex-col">
-        {myDays && <MyShiftsCard days={myDays} today={todayIso} />}
+        {myDays && (
+          <MyShiftsCard
+            days={myDays}
+            today={todayIso}
+            meId={employee.id}
+            swaps={swapMarks(swaps)}
+          />
+        )}
         {aiIsConfigured() && (
           <div className="mt-8">
             <AssistantCard
@@ -226,9 +238,13 @@ export default async function DashboardPage() {
 function MyShiftsCard({
   days,
   today,
+  meId,
+  swaps,
 }: {
   days: Record<string, ScheduleDay>;
   today: string;
+  meId: string;
+  swaps: SwapMark[];
 }) {
   const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const total = dates.reduce(
@@ -274,7 +290,7 @@ function MyShiftsCard({
                 >
                   {relativeDay(d, today)}
                 </span>
-                <span className="flex flex-1 flex-col gap-0.5">
+                <div className="flex flex-1 flex-col gap-0.5">
                   {day?.timeOff ? (
                     <span className="text-muted">{day.timeOff}</span>
                   ) : day?.holiday ? (
@@ -282,27 +298,41 @@ function MyShiftsCard({
                       {day.holiday} · public holiday
                     </span>
                   ) : day?.shifts.length ? (
-                    day.shifts.map((s, i) => (
-                      <span key={i} className="flex items-center gap-2">
-                        <span
-                          className={cn(
-                            "size-2 shrink-0 rounded-full",
-                            COLOR_DOT[s.color],
+                    day.shifts.map((s, i) => {
+                      const swap = swapOn(swaps, meId, d, s.start);
+                      return (
+                        <div
+                          key={i}
+                          className="flex flex-wrap items-center gap-x-2"
+                        >
+                          <span
+                            className={cn(
+                              "size-2 shrink-0 rounded-full",
+                              COLOR_DOT[s.color],
+                            )}
+                            aria-hidden="true"
+                          />
+                          <span className="type-condensed font-semibold text-ink">
+                            {formatShift(s)}
+                          </span>
+                          {s.templateName && (
+                            <span className="text-text">{s.templateName}</span>
                           )}
-                          aria-hidden="true"
-                        />
-                        <span className="type-condensed font-semibold text-ink">
-                          {formatShift(s)}
-                        </span>
-                        {s.templateName && (
-                          <span className="text-text">{s.templateName}</span>
-                        )}
-                      </span>
-                    ))
+                          <span className="flex-1" />
+                          {swap.active && <SwapLabel />}
+                          {!swap.asked && (
+                            <SwapButton
+                              shift={{ day: d, start: s.start, end: s.end }}
+                              several={day.shifts.length > 1}
+                            />
+                          )}
+                        </div>
+                      );
+                    })
                   ) : (
                     <span className="text-muted">Day off</span>
                   )}
-                </span>
+                </div>
               </li>
             );
           })}

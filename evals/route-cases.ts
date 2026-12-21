@@ -109,6 +109,16 @@ export const ROUTE_CASES: RouteCase[] = [
     ok: ["schedule"],
   },
   {
+    name: "Swap accepted",
+    message: "Did anyone accept my shift swap?",
+    ok: ["schedule"],
+  },
+  {
+    name: "Swap requests (Albanian)",
+    message: "A ka kërkesa për ndërrim turni?",
+    ok: ["schedule"],
+  },
+  {
     name: "Follow-up on a shift",
     message: "and the one after?",
     before: [

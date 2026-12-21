@@ -6,6 +6,7 @@ import type { FormState } from "@/app/(auth)/actions";
 import { buttonClasses } from "@/components/button";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
+import { Modal } from "@/components/modal";
 import { Select } from "@/components/select";
 import { cn } from "@/lib/utils";
 import {
@@ -24,7 +25,10 @@ import {
   type ShiftInput,
   type ShiftTemplate,
 } from "@/lib/schedule";
+import { swapOn, type DayShift, type SwapMark } from "@/lib/swaps";
 import { loadRegularWeek, saveDay, saveRegularWeek } from "./actions";
+import { SwapLabel } from "./swaps/swap-label";
+import { SwapTrigger, useSwapPanel } from "./swaps/swap-panel";
 
 type Props = {
   days: string[];
@@ -33,6 +37,7 @@ type Props = {
   templates: ShiftTemplate[]; // the ones in use (not archived)
   holidays: Record<string, string>;
   warnings: ScheduleWarning[];
+  swaps: SwapMark[]; // shifts in an open or accepted swap
   editable: boolean;
   meId: string;
 };
@@ -46,6 +51,7 @@ type WeekTarget = {
 
 // The week: a grid on wide screens, one day at a time on phones.
 // Planners click a cell to change that day, and a name to set the regular week.
+// Everyone can ask to swap their own shifts, from today on.
 export function ScheduleBoard(props: Props) {
   const { days, today, people, editable, templates } = props;
   const [dayTarget, setDayTarget] = useState<DayTarget | null>(null);
@@ -53,6 +59,8 @@ export function ScheduleBoard(props: Props) {
   const [phoneDay, setPhoneDay] = useState(
     days.includes(today) ? today : days[0],
   );
+
+  const { openSwap, panel: swapPanel } = useSwapPanel();
 
   function openWeek(person: SchedulePerson) {
     setWeekTarget({ person, week: null });
@@ -72,6 +80,8 @@ export function ScheduleBoard(props: Props) {
   const warningsOn = (id: string, day: string | null) =>
     props.warnings.filter((w) => w.employeeId === id && w.day === day);
   const dayOf = (p: SchedulePerson, day: string) => p.days[day] ?? emptyDay();
+  const onSwap = (p: SchedulePerson, day: string) =>
+    p.id === props.meId && day >= today ? openSwap : undefined;
   const hasRegular = people.some((p) =>
     Object.values(p.days).some((d) => d.shifts.length > 0 && !d.changed),
   );
@@ -140,7 +150,9 @@ export function ScheduleBoard(props: Props) {
                       day={d}
                       info={dayOf(p, d)}
                       warnings={warningsOn(p.id, d)}
+                      swaps={props.swaps}
                       onOpen={onDay}
+                      onSwap={onSwap(p, d)}
                     />
                   </td>
                 ))}
@@ -215,7 +227,9 @@ export function ScheduleBoard(props: Props) {
                   day={phoneDay}
                   info={dayOf(p, phoneDay)}
                   warnings={warningsOn(p.id, phoneDay)}
+                  swaps={props.swaps}
                   onOpen={onDay}
+                  onSwap={onSwap(p, phoneDay)}
                 />
               </div>
             </li>
@@ -223,6 +237,7 @@ export function ScheduleBoard(props: Props) {
         </ul>
       </div>
 
+      {swapPanel}
       {dayTarget && (
         <DayPanel
           key={`${dayTarget.person.id}|${dayTarget.day}`}
@@ -388,13 +403,17 @@ function DayCell({
   day,
   info,
   warnings,
+  swaps,
   onOpen,
+  onSwap,
 }: {
   person: SchedulePerson;
   day: string;
   info: ScheduleDay;
   warnings: ScheduleWarning[];
+  swaps: SwapMark[];
   onOpen?: (person: SchedulePerson, day: string) => void;
+  onSwap?: (shift: DayShift) => void; // only on my own shifts, from today on
 }) {
   const dayName = formatDate(day, {
     weekday: "short",
@@ -411,9 +430,16 @@ function DayCell({
     );
   }
 
+  const swapFor = (start: string) => swapOn(swaps, person.id, day, start);
   const summary =
     info.shifts.length > 0
-      ? info.shifts.map(formatShift).join(", ")
+      ? info.shifts
+          .map(
+            (s) =>
+              formatShift(s) +
+              (swapFor(s.start).active ? " (swap requested)" : ""),
+          )
+          .join(", ")
       : info.dayOff
         ? "day off"
         : info.holiday
@@ -448,6 +474,7 @@ function DayCell({
               {s.templateName}
             </span>
           )}
+          {swapFor(s.start).active && <SwapLabel />}
         </span>
       ))}
       {info.changed && (
@@ -482,6 +509,18 @@ function DayCell({
       ) : (
         <span title={info.note ?? undefined}>{content}</span>
       )}
+      {/* Outside the cell's own button: a button can't be inside a button */}
+      {onSwap &&
+        info.shifts
+          .filter((s) => !swapFor(s.start).asked)
+          .map((s) => (
+            <SwapTrigger
+              key={s.start}
+              shift={{ day, start: s.start, end: s.end }}
+              several={info.shifts.length > 1}
+              onClick={() => onSwap({ day, start: s.start, end: s.end })}
+            />
+          ))}
       {warnings.map((w) => (
         <WarningText key={w.kind + w.message} warning={w} />
       ))}
@@ -572,49 +611,6 @@ function WarningSummary({
 }
 
 // ---------- Panels ----------
-
-function Modal({
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <dialog
-      // open as a modal as soon as it's on the page (Escape closes it)
-      ref={(el) => {
-        if (el && !el.open) el.showModal();
-      }}
-      onClose={onClose}
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      aria-label={`${title}: ${subtitle}`}
-      className="m-auto max-h-[90dvh] w-[min(34rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-line bg-surface p-0 text-text shadow-xl backdrop:bg-black/50"
-    >
-      <div className="flex flex-col gap-4 p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="font-semibold text-ink">{title}</h2>
-            <p className="text-sm text-muted">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-amber"
-          >
-            <X className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-        {children}
-      </div>
-    </dialog>
-  );
-}
 
 // The shifts of one day (or one weekday): shift type or custom times, add, remove.
 function ShiftList({

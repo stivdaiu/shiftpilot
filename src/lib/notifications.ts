@@ -12,7 +12,13 @@ export type NotificationKind =
   | "review_requested"
   | "request_cancelled"
   | "schedule_published" // from 0017 (weekly publishing, removed in 0018)
-  | "schedule_changed";
+  | "schedule_changed"
+  | "swap_requested" // shift swaps, from 0021
+  | "swap_accepted"
+  | "swap_declined"
+  | "swap_approved"
+  | "swap_rejected"
+  | "swap_cancelled";
 
 export type NotificationItem = {
   id: string;

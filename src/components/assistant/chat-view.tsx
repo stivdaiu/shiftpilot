@@ -48,6 +48,7 @@ const TOOL_LABELS: Record<string, [string, string]> = {
   get_day_schedule: ["Checking who works…", "Checked who works"],
   get_week_schedule: ["Looking at the schedule…", "Looked at the schedule"],
   find_cover: ["Looking for cover…", "Looked for cover"],
+  get_swaps: ["Looking at swap requests…", "Looked at swap requests"],
   search_handbook: ["Reading the handbook…", "Read the handbook"],
 };
 
@@ -311,10 +312,13 @@ function withCitations(text: string, numberOf: (ref: string) => number | null) {
   });
 }
 
-// "/schedule?week=2026-12-21" in an answer becomes a link. Only this address, nothing else.
+// "/schedule?week=2026-12-21" and "/schedule/swaps" in an answer become links. Only these
+// addresses, nothing else.
 function withScheduleLinks(text: string, key: number) {
-  return text.split(/(\/schedule\?week=\d{4}-\d{2}-\d{2})/g).map((piece, i) => {
-    if (!piece.startsWith("/schedule?week=")) return piece;
+  const links = /(\/schedule\?week=\d{4}-\d{2}-\d{2}|\/schedule\/swaps\b)/g;
+  return text.split(links).map((piece, i) => {
+    const swaps = piece === "/schedule/swaps";
+    if (!swaps && !piece.startsWith("/schedule?week=")) return piece;
     const week = piece.slice(-10);
     return (
       <Link
@@ -322,7 +326,11 @@ function withScheduleLinks(text: string, key: number) {
         href={piece}
         className="font-semibold text-ink underline underline-offset-2"
       >
-        {isDate(week) ? `Schedule, ${weekLabel(week)}` : "Schedule"}
+        {swaps
+          ? "Swaps"
+          : isDate(week)
+            ? `Schedule, ${weekLabel(week)}`
+            : "Schedule"}
       </Link>
     );
   });

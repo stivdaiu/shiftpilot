@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowLeftRight,
   Bell,
   CalendarDays,
   CalendarX,
@@ -43,6 +44,12 @@ const ICONS: Record<NotificationKind, [LucideIcon, string]> = {
   request_cancelled: [CalendarX, "text-muted"],
   schedule_published: [CalendarDays, "text-night"],
   schedule_changed: [CalendarDays, "text-night"],
+  swap_requested: [ArrowLeftRight, "text-amber"],
+  swap_accepted: [ArrowLeftRight, "text-amber"],
+  swap_declined: [ArrowLeftRight, "text-muted"],
+  swap_approved: [ArrowLeftRight, "text-leaf"],
+  swap_rejected: [ArrowLeftRight, "text-danger"],
+  swap_cancelled: [ArrowLeftRight, "text-muted"],
 };
 
 // New notifications arrive live (Supabase Realtime). If the live connection is down,

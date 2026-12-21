@@ -4,6 +4,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getMyShifts, getWeekSchedule } from "@/lib/schedule-server";
 import { getEmployee, listTeams } from "@/lib/team-server";
+import { listSwaps } from "@/lib/swaps-server";
+import { SWAP_STATUS, type DayShift } from "@/lib/swaps";
 import {
   addDays,
   formatDate,
@@ -47,6 +49,9 @@ const SOURCE_WORDS: Record<ShiftSource, string> = {
 // "public holiday: Christmas Day"
 const holidayWords = (name: string | null) =>
   name ? `${SOURCE_WORDS.holiday}: ${name}` : SOURCE_WORDS.holiday;
+
+// A shift in a swap: "2026-12-25 (Fri) 08:00–16:00"
+const swapShift = (s: DayShift) => `${withWeekday(s.day)} ${s.start}–${s.end}`;
 
 const round = (h: number) => Math.round(h * 10) / 10;
 
@@ -248,6 +253,32 @@ export function scheduleTools(me: Me, today: string) {
   };
 
   const shared = {
+    get_swaps: tool({
+      description:
+        "Get the shift swap requests that are still active and that the user may see: their own, the ones waiting for their answer or approval, and their team's. 'waiting_for_user' says what the user has to do. Requests that were approved, declined, rejected or cancelled are NOT listed: those are in the history on the Swaps page. It changes nothing.",
+      inputSchema: z.object({}),
+      execute: async () =>
+        orProblem(async () => ({
+          swaps: (await listSwaps()).map((s) => ({
+            type: s.theirs ? "swap" : "give away",
+            status: SWAP_STATUS[s.status].label,
+            from: s.requesterName,
+            is_users_request: s.requesterId === me.id || undefined,
+            shift: swapShift(s.shift),
+            for_shift: s.theirs ? swapShift(s.theirs) : undefined,
+            asked: s.targetName ?? "anyone in the team",
+            accepted_by: s.takerName ?? undefined,
+            waiting_for_user:
+              s.can === "answer"
+                ? "accept or decline"
+                : s.can === "decide"
+                  ? "approve or reject"
+                  : undefined,
+            note: s.note ?? undefined,
+          })),
+        })),
+    }),
+
     get_day_schedule: tool({
       description:
         "See who works on one day, with their times, and who is off (day off, time off or public holiday). Owner and HR see every team, others their own team. For 'who works in the evening', keep the shifts that overlap the evening. People who aren't listed have no shift that day.",

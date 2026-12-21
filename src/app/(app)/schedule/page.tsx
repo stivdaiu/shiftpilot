@@ -1,7 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
-import { ChevronLeft, ChevronRight, Clock3, Users } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Users,
+} from "lucide-react";
 import { getCurrentEmployee, type CurrentEmployee } from "@/lib/auth";
 import { getEmployee, listEmployees, listTeams } from "@/lib/team-server";
 import { listHolidaysBetween } from "@/lib/leave-server";
@@ -26,11 +32,15 @@ import {
   type ScheduleDay,
   type SchedulePerson,
 } from "@/lib/schedule";
+import { swapMarks, swapOn, type Swap, type SwapMark } from "@/lib/swaps";
+import { listActiveSwaps } from "@/lib/swaps-server";
 import { todayIn } from "@/lib/dates";
 import { buttonClasses } from "@/components/button";
 import { cn } from "@/lib/utils";
 import { ScheduleBoard } from "./schedule-board";
 import { DefaultTemplatesButton } from "./default-templates-button";
+import { SwapLabel } from "./swaps/swap-label";
+import { SwapButton } from "./swaps/swap-panel";
 
 type Props = { searchParams: Promise<{ week?: string; team?: string }> };
 
@@ -117,11 +127,12 @@ async function PlannerSchedule({
 
   const team = selected.key === NO_TEAM ? null : selected.key;
   const days = weekDays(start);
-  const [people, warnings, templates, holidays] = await Promise.all([
+  const [people, warnings, templates, holidays, swaps] = await Promise.all([
     getWeekSchedule(team, start),
     listWarnings(team, start),
     listTemplates(),
     listHolidaysBetween(start, days[6]),
+    listActiveSwaps(),
   ]);
 
   return (
@@ -133,12 +144,15 @@ async function PlannerSchedule({
             : `${selected.label}: each person has a regular week that repeats. Change one day, or the regular week from a date.`
         }
         action={
-          <Link
-            href="/schedule/templates"
-            className={buttonClasses({ variant: "secondary" })}
-          >
-            <Clock3 className="size-4" aria-hidden="true" /> Templates
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            <SwapsLink swaps={swaps} />
+            <Link
+              href="/schedule/templates"
+              className={buttonClasses({ variant: "secondary" })}
+            >
+              <Clock3 className="size-4" aria-hidden="true" /> Templates
+            </Link>
+          </div>
         }
       />
 
@@ -205,6 +219,7 @@ async function PlannerSchedule({
           templates={templates}
           holidays={Object.fromEntries(holidays.map((h) => [h.day, h.name]))}
           warnings={warnings}
+          swaps={swapMarks(swaps)}
           editable
           meId={me.id}
         />
@@ -229,10 +244,11 @@ async function EmployeeSchedule({
   const self = await getEmployee(me.id);
   const team = self?.teamId ?? null;
 
-  const [upcoming, teamWeek, holidays] = await Promise.all([
+  const [upcoming, teamWeek, holidays, swaps] = await Promise.all([
     getMyShifts(today, addDays(today, 13)),
     team ? getWeekSchedule(team, start) : null,
     listHolidaysBetween(start, days[6]),
+    listActiveSwaps(),
   ]);
   // Without a team, the week shows only their own row.
   const people: SchedulePerson[] = teamWeek ?? [
@@ -245,12 +261,16 @@ async function EmployeeSchedule({
     },
   ];
   const href = (week: string) => `/schedule?week=${week}`;
+  const marks = swapMarks(swaps);
 
   return (
     <Shell>
-      <Header intro="Your shifts, and who works with you this week." />
+      <Header
+        intro="Your shifts, and who works with you this week."
+        action={<SwapsLink swaps={swaps} />}
+      />
 
-      <MyShifts days={upcoming} today={today} />
+      <MyShifts days={upcoming} today={today} meId={me.id} swaps={marks} />
 
       <section aria-labelledby="team-week" className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -266,6 +286,7 @@ async function EmployeeSchedule({
           templates={[]}
           holidays={Object.fromEntries(holidays.map((h) => [h.day, h.name]))}
           warnings={[]}
+          swaps={marks}
           editable={false}
           meId={me.id}
         />
@@ -278,9 +299,13 @@ async function EmployeeSchedule({
 function MyShifts({
   days,
   today,
+  meId,
+  swaps,
 }: {
   days: Record<string, ScheduleDay>;
   today: string;
+  meId: string;
+  swaps: SwapMark[];
 }) {
   const entries = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
   const total = entries.reduce(
@@ -326,7 +351,7 @@ function MyShifts({
                 >
                   {relativeDay(day, today)}
                 </span>
-                <span className="flex flex-1 flex-col gap-1.5">
+                <div className="flex flex-1 flex-col gap-1.5">
                   {d.timeOff && (
                     <span className="text-sm text-muted">{d.timeOff}</span>
                   )}
@@ -338,31 +363,42 @@ function MyShifts({
                   {d.dayOff && (
                     <span className="text-sm text-muted">Day off</span>
                   )}
-                  {d.shifts.map((s, i) => (
-                    <span
-                      key={i}
-                      className={cn(
-                        "flex flex-wrap items-baseline gap-x-2 rounded-[4px] border-l-[3px] px-2.5 py-1.5",
-                        COLOR_CLASSES[s.color],
-                      )}
-                    >
-                      <span className="type-condensed font-semibold text-ink">
-                        {formatShift(s)}
-                      </span>
-                      {s.templateName && (
-                        <span className="text-sm text-text">
-                          {s.templateName}
+                  {d.shifts.map((s, i) => {
+                    const swap = swapOn(swaps, meId, day, s.start);
+                    return (
+                      <div
+                        key={i}
+                        className={cn(
+                          "flex flex-wrap items-center gap-x-2 rounded-[4px] border-l-[3px] px-2.5 py-1.5",
+                          COLOR_CLASSES[s.color],
+                        )}
+                      >
+                        <span className="type-condensed font-semibold text-ink">
+                          {formatShift(s)}
                         </span>
-                      )}
-                      <span className="text-sm text-muted">
-                        {formatHours(s.hours)}
-                      </span>
-                    </span>
-                  ))}
+                        {s.templateName && (
+                          <span className="text-sm text-text">
+                            {s.templateName}
+                          </span>
+                        )}
+                        <span className="text-sm text-muted">
+                          {formatHours(s.hours)}
+                        </span>
+                        <span className="flex-1" />
+                        {swap.active && <SwapLabel />}
+                        {!swap.asked && (
+                          <SwapButton
+                            shift={{ day, start: s.start, end: s.end }}
+                            several={d.shifts.length > 1}
+                          />
+                        )}
+                      </div>
+                    );
+                  })}
                   {d.changed && d.note && (
                     <span className="text-sm text-muted">{d.note}</span>
                   )}
-                </span>
+                </div>
               </li>
             );
           })}
@@ -397,6 +433,27 @@ function Header({
       </div>
       {action}
     </header>
+  );
+}
+
+// "Swaps", with how many wait for this person's answer or decision.
+function SwapsLink({ swaps }: { swaps: Swap[] }) {
+  const waiting = swaps.filter(
+    (s) => s.can === "answer" || s.can === "decide",
+  ).length;
+  return (
+    <Link
+      href="/schedule/swaps"
+      className={buttonClasses({ variant: "secondary" })}
+    >
+      <ArrowLeftRight className="size-4" aria-hidden="true" /> Swaps
+      {waiting > 0 && (
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1.5 text-xs font-bold text-on-amber">
+          {waiting}
+          <span className="sr-only"> waiting for you</span>
+        </span>
+      )}
+    </Link>
   );
 }
 

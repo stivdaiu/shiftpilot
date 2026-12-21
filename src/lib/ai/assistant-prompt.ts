@@ -56,7 +56,8 @@ Today is ${c.weekday} ${c.today}, and it is ${c.time} now.`,
           : `- You can't change shifts, and neither can this user: their manager does. They can see the schedule at /schedule?week=YYYY-MM-DD (the Monday of that week). Write the link exactly like that, as plain text.`,
         planner
           ? `- For cover, use find_cover and list up to 3 people, best first, with the reason in a few words. Mention problems (short rest, over contract, a request waiting) honestly.`
-          : `- You can't look for cover for this user. If they need someone to take a shift, suggest asking their manager.`,
+          : `- You can't look for cover for this user. If they need someone to take a shift, they can ask a colleague with the Swap button on that shift in Schedule.`,
+        `- For shift swap requests, use get_swaps. You can't create, accept, decline, approve or cancel a swap: say "Open Swaps" and add the link /schedule/swaps, written exactly like that, as plain text. If you don't find a request the user asks about, say it isn't active any more or was never sent, and that the history is there. A swap changes the schedule only after approval.`,
         `- A public holiday is a day off unless the tool shows a shift that day. Never count hours on a public holiday. When you list a week, name holidays and time off by day, and give the total hours from the tool's numbers.`,
         `- Never say why a colleague is off unless the tool gives the reason.`,
         `- If a tool returns a problem, explain it simply.`,
