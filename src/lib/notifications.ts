@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
+import { timeAgo } from "@/lib/dates";
 
 // The bell's notifications (Step 14). The database creates them (trigger on leave_requests);
 // here we only read them and mark them as read. RLS returns only the user's own.
@@ -32,23 +33,6 @@ export type NotificationItem = {
 };
 
 export const PAGE_SIZE = 20;
-
-const rtf = new Intl.RelativeTimeFormat("en", {
-  numeric: "auto",
-  style: "short",
-});
-
-// "just now", "5 min. ago", "3 hr. ago", "yesterday", "3 days ago", "2 wk. ago"
-function timeAgo(iso: string, now: number) {
-  const minutes = (new Date(iso).getTime() - now) / 60_000;
-  if (minutes > -1) return "just now";
-  if (minutes > -60) return rtf.format(Math.round(minutes), "minute");
-  const hours = minutes / 60;
-  if (hours > -24) return rtf.format(Math.round(hours), "hour");
-  const days = hours / 24;
-  if (days > -7) return rtf.format(Math.round(days), "day");
-  return rtf.format(Math.round(days / 7), "week");
-}
 
 // Newest first. `before` = the createdAt of the last one shown, to load older ones ("Load more").
 // Hidden (dismissed) notifications are never returned.

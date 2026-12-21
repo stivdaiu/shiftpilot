@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { after, connection } from "next/server";
 import { Logo } from "@/components/logo";
 import {
   MobileTabBar,
@@ -13,6 +14,16 @@ import { AssistantProvider } from "@/components/assistant/assistant-context";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { aiIsConfigured } from "@/lib/ai/model";
+import { flushOutbox } from "@/lib/email/outbox";
+
+// Opening the app also sends the emails that are still waiting, after the page is shown.
+// The frame itself is prepared at build time: connection() makes this part run for a real
+// visit only, so a build never sends emails.
+async function SendWaitingEmails() {
+  await connection();
+  after(() => flushOutbox());
+  return null;
+}
 
 // The frame around every page of the app: sidebar on desktop,
 // top bar + bottom tabs on phones. The user menu (session) and the menus
@@ -22,6 +33,9 @@ import { aiIsConfigured } from "@/lib/ai/model";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AssistantProvider enabled={aiIsConfigured()}>
+      <Suspense>
+        <SendWaitingEmails />
+      </Suspense>
       <div className="flex flex-1">
         <aside
           data-app-sidebar

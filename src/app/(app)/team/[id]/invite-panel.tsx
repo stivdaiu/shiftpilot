@@ -1,25 +1,27 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { Check, Copy, MessageCircle } from "lucide-react";
+import { Check, Copy, Mail, MessageCircle } from "lucide-react";
 import { createInviteLink, type InviteState } from "../actions";
 import { buttonClasses } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
 import { SubmitButton } from "@/components/submit-button";
 
-// Creates an invite link and makes it easy to share (copy or WhatsApp).
+// Creates an invite link and makes it easy to share (copy, WhatsApp or email).
 export function InvitePanel({
   employeeId,
   firstName,
   companyName,
   expiresAt,
+  canEmail,
 }: {
   employeeId: string;
   firstName: string;
   companyName: string;
   expiresAt: string | null;
+  canEmail: boolean; // emails are set up on this server
 }) {
-  const [state, formAction] = useActionState<InviteState, FormData>(
+  const [state, formAction, pending] = useActionState<InviteState, FormData>(
     createInviteLink,
     {},
   );
@@ -49,7 +51,7 @@ export function InvitePanel({
         <>
           <p className="mt-1 text-sm text-text">
             {expiresAt && new Date(expiresAt) > new Date()
-              ? "An invite link was created before. For safety it can't be shown again: create a new one (the old link stops working)."
+              ? "An invite link was created before. For safety it can't be shown again: create a new one (the old link stops working, also the one in an email)."
               : "Create an invite link and send it by WhatsApp, Viber or email. It works once and expires in 7 days."}
           </p>
           <form action={formAction} className="mt-4 sm:max-w-56">
@@ -95,7 +97,26 @@ export function InvitePanel({
         </div>
       )}
 
-      <FormMessage error={state.error} />
+      {canEmail && (
+        <form action={formAction} className="mt-3">
+          <input type="hidden" name="employeeId" value={employeeId} />
+          <input type="hidden" name="intent" value="email" />
+          <button
+            type="submit"
+            disabled={pending}
+            className={buttonClasses({ variant: "secondary" })}
+          >
+            <Mail className="size-4" aria-hidden="true" />
+            {expiresAt ? "Email the invite again" : "Email the invite"}
+          </button>
+        </form>
+      )}
+
+      {(state.error || state.message) && (
+        <div className="mt-3">
+          <FormMessage error={state.error} message={state.message} />
+        </div>
+      )}
     </section>
   );
 }

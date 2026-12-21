@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // The address of a calendar feed or an unsubscribe link holds a secret token: keep it
+  // out of the dev log.
+  logging: { incomingRequests: { ignore: [/^\/api\/(calendar|email)\//] } },
   experimental: {
     serverActions: { bodySizeLimit: "5mb" },
   },

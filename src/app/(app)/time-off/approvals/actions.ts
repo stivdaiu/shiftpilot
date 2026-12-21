@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { flushOutbox } from "@/lib/email/outbox";
 import type { FormState } from "@/app/(auth)/actions";
 
 const decisionSchema = z.object({
@@ -44,6 +46,7 @@ export async function decideLeave(
     return { error: "Something went wrong. Please try again." };
   }
 
+  after(flushOutbox);
   revalidatePath("/time-off", "layout");
   return { message: decision === "approve" ? "Approved." : "Rejected." };
 }
@@ -78,6 +81,7 @@ export async function overrideAiDecision(
       return { error: error.message };
     return { error: "Something went wrong. Please try again." };
   }
+  after(flushOutbox);
   revalidatePath("/time-off", "layout");
   return { message: "Changed." };
 }

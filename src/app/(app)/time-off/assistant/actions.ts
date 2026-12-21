@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { flushOutbox } from "@/lib/email/outbox";
 import type { UIMessage } from "ai";
 import { decideWithAi, outcomeMessage } from "@/lib/ai/leave-decider";
 import { loadConversation, loadLatestConversation } from "@/lib/ai/history";
@@ -47,6 +49,7 @@ export async function sendProposedLeave(input: unknown): Promise<SendResult> {
   }
   // Same as the form: ShiftPilot AI may decide right away.
   const outcome = await decideWithAi(requestId as string);
+  after(flushOutbox);
   revalidatePath("/time-off", "layout");
   return {
     ok: true,

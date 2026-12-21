@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { flushOutbox } from "@/lib/email/outbox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getEmployee, listMyTeam } from "@/lib/team-server";
 import { getWeekSchedule } from "@/lib/schedule-server";
@@ -19,7 +21,9 @@ function dbError(error: { code?: string; message: string }): FormState {
   return { error: "Something went wrong. Please try again." };
 }
 
+// After every change: show it, and send the emails it created.
 function refresh() {
+  after(flushOutbox);
   revalidatePath("/schedule", "layout");
   revalidatePath("/dashboard");
 }

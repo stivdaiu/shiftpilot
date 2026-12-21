@@ -3,7 +3,11 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createInvite, emailInvite } from "@/lib/email/invites";
+import { flushOutbox } from "@/lib/email/outbox";
+import { emailIsConfigured } from "@/lib/email/send";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getEmployee } from "@/lib/team-server";
 import { employeeSchema, readEmployeeForm } from "@/lib/team";
@@ -122,6 +126,13 @@ export async function saveEmployee(
 
   revalidatePath("/team");
   let next = `/team/${data.id}?added=1`;
+  if (emailIsConfigured()) {
+    const invite = await createInvite(data.id);
+    const sent =
+      invite.error === undefined &&
+      (await emailInvite(me, e.email, invite.token));
+    next += `&invite=${sent ? "sent" : "failed"}`;
+  }
   if (shift && shift.week.length > 0) {
     const failed = await setRegularWeek(data.id, today, shift.week);
     if (failed) next += `&shiftError=${encodeURIComponent(failed)}`;
@@ -183,7 +194,10 @@ async function setRegularWeek(
     from_day: fromDay,
     week,
   });
-  if (!error) return null;
+  if (!error) {
+    after(flushOutbox); // they get a notification about it
+    return null;
+  }
   return error.code === "P0001"
     ? error.message
     : "Please try again in Schedule.";
@@ -213,25 +227,29 @@ function friendlyError(code: string | undefined, message: string) {
   return message;
 }
 
-export type InviteState = { error?: string; link?: string };
+export type InviteState = { error?: string; message?: string; link?: string };
 
 // Creates a fresh invite link (valid 7 days). Any older link stops working.
+// The "Email the invite again" button (intent=email) also emails it.
 export async function createInviteLink(
   _prev: InviteState,
   formData: FormData,
 ): Promise<InviteState> {
-  await requireManager();
+  const me = await requireManager();
   const employeeId = formData.get("employeeId")?.toString() ?? "";
-  const supabase = await createClient();
-  const { data: token, error } = await supabase.rpc("create_invite", {
-    target_employee: employeeId,
-  });
-  if (error) return { error: error.message };
+  const invite = await createInvite(employeeId);
+  if (invite.error !== undefined) return { error: invite.error };
 
   const h = await headers();
   const origin = h.get("origin") ?? `https://${h.get("host")}`;
   revalidatePath(`/team/${employeeId}`);
-  return { link: `${origin}/invite/${token}` };
+  const link = `${origin}/invite/${invite.token}`;
+  if (formData.get("intent") !== "email") return { link };
+
+  const person = await getEmployee(employeeId);
+  return person && (await emailInvite(me, person.email, invite.token))
+    ? { link, message: "Invite emailed." }
+    : { link, error: "Couldn't email the invite. Copy the link instead." };
 }
 
 // Deactivate someone who left, or bring them back.

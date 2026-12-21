@@ -78,8 +78,17 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
     return (
       <div className="flex flex-col gap-4">
         <FormMessage
-          message={`${result.added} ${result.added === 1 ? "person was" : "people were"} added to your team.`}
+          message={`${result.added} ${result.added === 1 ? "person was" : "people were"} added to your team.${result.added && result.notEmailed === 0 ? " Their invites were emailed." : ""}`}
         />
+        {!!result.notEmailed && (
+          <FormMessage
+            notice={
+              result.notEmailed === result.added
+                ? "Couldn't email the invites. Copy the links instead."
+                : `Couldn't email ${result.notEmailed} of the invites. Copy the links instead.`
+            }
+          />
+        )}
         {!!result.skipped?.length && (
           <div className="rounded-md border border-line p-4 text-sm">
             <p className="font-semibold text-ink">
@@ -95,7 +104,9 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
           </div>
         )}
         <p className="text-sm text-muted">
-          Open each person on the Team page to create their invite link.
+          {result.notEmailed === 0
+            ? "To send an invite again or copy a link, open the person on the Team page."
+            : "Open each person on the Team page to create their invite link."}
         </p>
         <Link
           href="/team"

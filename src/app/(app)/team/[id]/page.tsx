@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getCurrentEmployee } from "@/lib/auth";
+import { emailIsConfigured } from "@/lib/email/send";
 import { getEmployee, listTeams } from "@/lib/team-server";
 import { ROLE_LABELS, STATUS_BADGE } from "@/lib/team";
 import { getRegularWeek, listTemplates } from "@/lib/schedule-server";
@@ -15,7 +16,11 @@ import { StatusPanel } from "./status-panel";
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ added?: string; shiftError?: string }>;
+  searchParams: Promise<{
+    added?: string;
+    invite?: string; // "sent" or "failed"; missing when emails aren't set up
+    shiftError?: string;
+  }>;
 };
 
 export default async function EmployeePage({ params, searchParams }: Props) {
@@ -23,7 +28,7 @@ export default async function EmployeePage({ params, searchParams }: Props) {
   if (!me) redirect("/onboarding");
 
   const { id } = await params;
-  const { added, shiftError } = await searchParams;
+  const { added, invite, shiftError } = await searchParams;
   const employee = await getEmployee(id); // RLS: null if they may not see this person
   if (!employee) notFound();
 
@@ -63,8 +68,16 @@ export default async function EmployeePage({ params, searchParams }: Props) {
 
       {added && (
         <FormMessage
-          message={`${employee.fullName.split(" ")[0]} was added. Now send them an invite link.`}
+          message={`${employee.fullName.split(" ")[0]} was added. ${
+            invite === "sent"
+              ? `We emailed the invite to ${employee.email}.`
+              : "Now send them an invite link."
+          }`}
         />
+      )}
+
+      {added && invite === "failed" && (
+        <FormMessage notice="Couldn't email the invite. Copy the link instead." />
       )}
 
       {shiftError && (
@@ -77,6 +90,7 @@ export default async function EmployeePage({ params, searchParams }: Props) {
           firstName={employee.fullName.split(" ")[0]}
           companyName={me.company.name}
           expiresAt={employee.inviteExpiresAt}
+          canEmail={emailIsConfigured()}
         />
       )}
 

@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { flushOutbox } from "@/lib/email/outbox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getRegularWeek } from "@/lib/schedule-server";
 import type { FormState } from "@/app/(auth)/actions";
@@ -88,6 +90,7 @@ export async function saveDay(
           day_note: note || null,
         });
   if (error) return dbError(error, "Couldn't save the day. Please try again.");
+  after(flushOutbox);
 
   revalidatePath("/schedule");
   return { message: "Saved." };
@@ -137,6 +140,7 @@ export async function saveRegularWeek(
     week: parsed.data.week.map((s) => ({ weekday: s.weekday, ...toDb(s) })),
   });
   if (error) return dbError(error, "Couldn't save the regular week.");
+  after(flushOutbox);
 
   revalidatePath("/schedule");
   return { message: "Regular week saved." };

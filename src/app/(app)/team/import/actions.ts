@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { emailInvites } from "@/lib/email/invites";
+import { emailIsConfigured } from "@/lib/email/send";
 import { getCurrentEmployee } from "@/lib/auth";
 import { importEmployeeSchema } from "@/lib/team";
 import { todayIn } from "@/lib/dates";
@@ -10,6 +12,7 @@ import { todayIn } from "@/lib/dates";
 export type ImportResult = {
   error?: string;
   added?: number;
+  notEmailed?: number; // invites that couldn't be emailed; undefined = emails aren't set up
   skipped?: { line: number; who: string; reason: string }[];
 };
 
@@ -116,25 +119,33 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
 
   // The file's start date when given, otherwise the day they're added.
   const today = todayIn(me.company.timezone).toISOString().slice(0, 10);
-  const { error } = await supabase.from("employees").insert(
-    valid.map(({ line, data: e }) => ({
-      company_id: me.company.id,
-      full_name: e.fullName,
-      email: e.email,
-      phone: e.phone ?? null,
-      job_title: e.jobTitle ?? null,
-      role: e.role,
-      team_id: teamIds.get(line) ?? null,
-      contract_hours_per_week: e.contractHours,
-      annual_leave_days: e.annualLeaveDays ?? null,
-      start_date: e.startDate ?? today,
-    })),
-  );
+  const { data: added, error } = await supabase
+    .from("employees")
+    .insert(
+      valid.map(({ line, data: e }) => ({
+        company_id: me.company.id,
+        full_name: e.fullName,
+        email: e.email,
+        phone: e.phone ?? null,
+        job_title: e.jobTitle ?? null,
+        role: e.role,
+        team_id: teamIds.get(line) ?? null,
+        contract_hours_per_week: e.contractHours,
+        annual_leave_days: e.annualLeaveDays ?? null,
+        start_date: e.startDate ?? today,
+      })),
+    )
+    .select("id, email");
   if (error) return { error: error.message };
+
+  const notEmailed = emailIsConfigured()
+    ? await emailInvites(me, added)
+    : undefined;
 
   revalidatePath("/team");
   return {
     added: valid.length,
+    notEmailed,
     skipped: skipped.sort((a, b) => a.line - b.line),
   };
 }

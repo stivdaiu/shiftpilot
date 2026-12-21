@@ -1,13 +1,23 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { LogOut } from "lucide-react";
-import { getCurrentEmployee } from "@/lib/auth";
+import { getCurrentEmployee, type CurrentEmployee } from "@/lib/auth";
+import { getMyCalendarFeed } from "@/lib/calendar-feed";
+import { getMyEmailPrefs } from "@/lib/email/prefs";
+import { emailIsConfigured } from "@/lib/email/send";
 import { getEmployee } from "@/lib/team-server";
 import { COMPANY_WIDE, ROLE_LABELS } from "@/lib/team";
 import { formatDay } from "@/lib/dates";
 import { SettingsTabs } from "@/components/settings-tabs";
 import { ProfileForm, PasswordForm } from "@/components/account/account-forms";
+import {
+  CalendarLink,
+  MakeCalendarLink,
+} from "@/components/account/calendar-link";
+import { EmailPrefsForm } from "@/components/account/email-prefs-form";
 import { buttonClasses } from "@/components/button";
+import { FormMessage } from "@/components/form-message";
 import { signOutEverywhere } from "./account-actions";
 
 // My account: for everyone. Your own details, password and sessions.
@@ -100,6 +110,9 @@ export default async function AccountPage() {
         </Link>
       </section>
 
+      <CalendarSection me={me} />
+      <EmailSection me={me} />
+
       <section
         aria-labelledby="password-heading"
         className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
@@ -134,5 +147,86 @@ export default async function AccountPage() {
         </form>
       </section>
     </div>
+  );
+}
+
+// Which notifications also come by email. Emails link here (/settings#email).
+async function EmailSection({ me }: { me: CurrentEmployee }) {
+  // undefined = it couldn't be read; the rest of the page still works
+  const prefs = await getMyEmailPrefs().catch(() => undefined);
+  const canManage = me.role === "owner" || me.role === "hr";
+
+  return (
+    <section
+      id="email"
+      aria-labelledby="email-heading"
+      className="mt-6 scroll-mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
+    >
+      <h2 id="email-heading" className="type-display text-xl">
+        Email
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        You always see everything in the bell. Emails are extra.
+      </p>
+      {canManage && !emailIsConfigured() && (
+        <p className="mt-3 text-sm font-semibold text-ink">
+          Emails aren’t set up yet.
+        </p>
+      )}
+      <div className="mt-6">
+        {prefs ? (
+          <EmailPrefsForm initial={prefs} canApprove={me.role !== "employee"} />
+        ) : (
+          <FormMessage error="Your email settings can't be loaded right now. Please try again later." />
+        )}
+      </div>
+    </section>
+  );
+}
+
+// A private link that Google, Apple or Outlook Calendar reads by itself.
+async function CalendarSection({ me }: { me: CurrentEmployee }) {
+  // undefined = it couldn't be read; the rest of the page still works
+  const feed = await getMyCalendarFeed(me.id).catch(() => undefined);
+
+  // The address of this site, so the link works locally and online.
+  const h = await headers();
+  const host = h.get("host");
+  const address = feed && `${host}/api/calendar/${feed.token}.ics`;
+
+  return (
+    <section
+      aria-labelledby="calendar-heading"
+      className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
+    >
+      <h2 id="calendar-heading" className="type-display text-xl">
+        Add to my calendar
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        See your shifts, time off and public holidays in Google, Apple or
+        Outlook Calendar. It updates by itself.
+      </p>
+      <div className="mt-6">
+        {feed === undefined ? (
+          <FormMessage error="Your calendar link can't be loaded right now. Please try again later." />
+        ) : feed === null ? (
+          <MakeCalendarLink />
+        ) : (
+          <CalendarLink
+            url={`${h.get("x-forwarded-proto") ?? "https"}://${address}`}
+            webcalUrl={`webcal://${address}`}
+            includeTeam={feed.includeTeam}
+            teamLabel={
+              me.role === "employee"
+                ? null
+                : me.role === "manager"
+                  ? "Also show my team's shifts"
+                  : "Also show every team's shifts"
+            }
+            lastUsed={feed.lastUsed}
+          />
+        )}
+      </div>
+    </section>
   );
 }

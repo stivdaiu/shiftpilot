@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { flushOutbox } from "@/lib/email/outbox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { leaveRequestSchema } from "@/lib/leave";
 import { getBalance } from "@/lib/leave-server";
@@ -79,6 +81,7 @@ export async function requestLeave(
 
   // If HR turned on AI approvals, ShiftPilot AI decides now (or passes it to a person).
   const outcome = await decideWithAi(requestId as string);
+  after(flushOutbox);
 
   revalidatePath("/time-off", "layout");
   return outcome?.status === "rejected"
@@ -94,6 +97,7 @@ export async function cancelLeave(
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_leave", { request: id });
   if (error) return { error: friendly(error) };
+  after(flushOutbox);
   revalidatePath("/time-off");
   return { message: "Request cancelled." };
 }
@@ -112,6 +116,7 @@ export async function requestHumanReview(
     comment,
   });
   if (error) return { error: friendly(error) };
+  after(flushOutbox);
   revalidatePath("/time-off", "layout");
   return { message: "Sent to your manager for review." };
 }
