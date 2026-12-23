@@ -1,0 +1,27 @@
+name: AI evals
+
+# Runs only when you start it by hand (Actions -> AI evals -> Run workflow),
+# because it calls the real AI and costs a little.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AI_PROVIDER: anthropic
+      AI_MODEL: claude-haiku-5-5
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Routing eval
+        run: npx tsx evals/run-route-evals.ts

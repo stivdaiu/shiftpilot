@@ -10,6 +10,9 @@
     "eval:approvals": "tsx --env-file=.env.local evals/run-approval-evals.ts",
     "eval:routing": "tsx --env-file=.env.local evals/run-route-evals.ts",
     "eval:policy": "tsx --env-file=.env.local evals/run-policy-evals.ts",
+    "test:db": "node --test --test-concurrency=2 \"tests/db/*.test.mjs\"",
+    "test:unit": "vitest run",
+    "test": "npm run test:db && npm run test:unit",
     "evals": "npm run eval:approvals && npm run eval:routing && npm run eval:policy"
   },
   "dependencies": {
@@ -34,6 +37,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-pgvector": "^0.1.3",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/papaparse": "^5.5.2",
@@ -43,6 +48,7 @@
     "eslint-config-next": "16.5.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.12"
   }
 }

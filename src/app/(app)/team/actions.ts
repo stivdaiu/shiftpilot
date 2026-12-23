@@ -13,7 +13,11 @@ import { getEmployee } from "@/lib/team-server";
 import { employeeSchema, readEmployeeForm } from "@/lib/team";
 import { z } from "zod";
 import { getRegularWeek, listTemplates } from "@/lib/schedule-server";
-import { summarizeRegular, weeklyHours } from "@/lib/schedule";
+import {
+  MAX_WEEKLY_HOURS,
+  summarizeRegular,
+  weeklyHours,
+} from "@/lib/schedule";
 import { todayIn } from "@/lib/dates";
 import type { FormState } from "@/app/(auth)/actions";
 
@@ -66,7 +70,7 @@ export async function saveEmployee(
   let contractHours: number | undefined = id ? undefined : 40;
   if (shift?.template && !(sameShift && before?.mixed)) {
     contractHours = weeklyHours(shift.template, shift.days.length);
-    if (contractHours > 80)
+    if (contractHours > MAX_WEEKLY_HOURS)
       return {
         error:
           "That's more than 80 hours a week. Choose fewer days or a shorter shift.",

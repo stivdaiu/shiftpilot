@@ -167,6 +167,9 @@ export function shiftHours(start: string, end: string) {
   return (diff <= 0 ? diff + 24 * 60 : diff) / 60;
 }
 
+// The most hours per week a person can be planned for from the person form.
+export const MAX_WEEKLY_HOURS = 80;
+
 // Hours per week for one shift type on some days: 8h × 5 days = 40h.
 // Rounded to the nearest half hour, like contract hours.
 export function weeklyHours(
