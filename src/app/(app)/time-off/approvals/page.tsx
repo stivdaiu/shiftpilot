@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, Sparkles, Users } from "lucide-react";
+import { getLocale, getTranslations } from "next-intl/server";
+import type { Locale } from "@/i18n/locales";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
 import { listApprovals, listRecentlyDecided } from "@/lib/leave-server";
 import { teamOrRole } from "@/lib/team";
 import {
-  LEAVE_STATUS_BADGE,
+  LEAVE_STATUS_TONE,
   formatRange,
   peakOffTogether,
-  plural,
   type ApprovalItem,
 } from "@/lib/leave";
 import { Badge } from "@/components/badge";
@@ -30,6 +31,10 @@ export default async function ApprovalsPage() {
     listApprovals(me.id),
     listRecentlyDecided(me.id),
   ]);
+  const [t, locale] = await Promise.all([
+    getTranslations("timeOff"),
+    getLocale(),
+  ]);
 
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
@@ -37,25 +42,32 @@ export default async function ApprovalsPage() {
         href="/time-off"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
       >
-        <ArrowLeft className="size-4" aria-hidden="true" /> Time off
+        <ArrowLeft className="size-4" aria-hidden="true" /> {t("page.title")}
       </Link>
       <header className="mt-3">
-        <h1 className="type-display text-3xl">Requests to approve</h1>
+        <h1 className="type-display text-3xl">{t("approvals.title")}</h1>
         <p className="mt-2 text-muted">
           {waiting.length === 0
-            ? "Nothing waiting. New requests show up here."
-            : `${plural(waiting.length, "request")} waiting${me.role === "manager" ? " from your team" : ""}. Oldest dates first.`}
+            ? t("approvals.nothing")
+            : me.role === "manager"
+              ? t("approvals.waitingTeam", { count: waiting.length })
+              : t("approvals.waiting", { count: waiting.length })}
         </p>
       </header>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <section aria-label="Waiting requests" className="flex flex-col gap-4">
+        <section
+          aria-label={t("approvals.waitingLabel")}
+          className="flex flex-col gap-4"
+        >
           {waiting.length === 0 ? (
             <div className="rounded-xl border border-dashed border-line px-6 py-12 text-center text-muted">
-              All caught up.
+              {t("approvals.allCaughtUp")}
             </div>
           ) : (
-            waiting.map((item) => <ApprovalCard key={item.id} item={item} />)
+            waiting.map((item) => (
+              <ApprovalCard key={item.id} item={item} locale={locale} />
+            ))
           )}
         </section>
 
@@ -67,11 +79,11 @@ export default async function ApprovalsPage() {
             id="decided-heading"
             className="border-b border-line px-5 py-4 font-semibold text-ink"
           >
-            Recently decided
+            {t("approvals.recent")}
           </h2>
           {decided.length === 0 ? (
             <p className="px-5 py-6 text-sm text-muted">
-              Your decisions will show here.
+              {t("approvals.recentEmpty")}
             </p>
           ) : (
             <ul className="divide-y divide-line">
@@ -81,12 +93,12 @@ export default async function ApprovalsPage() {
                     <div className="min-w-0 text-sm">
                       <p className="font-medium text-ink">{d.employeeName}</p>
                       <p className="type-condensed text-muted">
-                        {formatRange(d.startDate, d.endDate, true)},{" "}
-                        {plural(d.days, "day")}
+                        {formatRange(d.startDate, d.endDate, true, locale)},{" "}
+                        {t("days", { count: d.days })}
                       </p>
                     </div>
-                    <Badge tone={LEAVE_STATUS_BADGE[d.status].tone}>
-                      {LEAVE_STATUS_BADGE[d.status].label}
+                    <Badge tone={LEAVE_STATUS_TONE[d.status]}>
+                      {t(`status.${d.status}`)}
                     </Badge>
                   </div>
                   {d.decidedByAi && (
@@ -96,7 +108,7 @@ export default async function ApprovalsPage() {
                           className="size-3 text-amber"
                           aria-hidden="true"
                         />{" "}
-                        Decided by ShiftPilot AI
+                        {t("approvals.decidedByAi")}
                       </p>
                       {d.decisionNote && (
                         <p className="mt-0.5">{d.decisionNote}</p>
@@ -111,7 +123,9 @@ export default async function ApprovalsPage() {
                     d.aiStatus &&
                     d.aiStatus !== "escalated" && (
                       <p className="mt-1 text-xs text-muted">
-                        Changed by a person (the AI had {d.aiStatus} it).
+                        {t("approvals.changedByPerson", {
+                          status: d.aiStatus,
+                        })}
                       </p>
                     )}
                 </li>
@@ -124,7 +138,16 @@ export default async function ApprovalsPage() {
   );
 }
 
-function ApprovalCard({ item }: { item: ApprovalItem }) {
+async function ApprovalCard({
+  item,
+  locale,
+}: {
+  item: ApprovalItem;
+  locale: Locale;
+}) {
+  const t = await getTranslations("timeOff");
+  const roles = await getTranslations("common.roles");
+  const role = teamOrRole(null, item.employeeRole, (r) => roles(r));
   const firstName = item.employeeName.split(" ")[0];
   const offTogether = peakOffTogether(item); // most people off on the same day, this person included
   const crowded = item.teamSize > 0 && offTogether / item.teamSize >= 0.5;
@@ -138,22 +161,18 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
             {item.teamName ? (
               <span className="font-normal text-muted">
                 {" "}
-                in {item.teamName}
+                {t("approvals.inTeam", { team: item.teamName })}
               </span>
             ) : (
               // Owner and HR aren't in a team: show their role instead.
-              teamOrRole(null, item.employeeRole) && (
-                <span className="font-normal text-muted">
-                  , {teamOrRole(null, item.employeeRole)}
-                </span>
-              )
+              role && <span className="font-normal text-muted">, {role}</span>
             )}
           </h2>
           <p className="type-condensed mt-1 text-2xl font-semibold text-ink">
-            {formatRange(item.startDate, item.endDate, true)}
+            {formatRange(item.startDate, item.endDate, true, locale)}
           </p>
           <p className="mt-0.5 text-sm text-muted">
-            {item.typeName}, {plural(item.days, "working day")}
+            {t("typeWorkingDays", { type: item.typeName, count: item.days })}
           </p>
         </div>
         {item.daysLeftAfter !== null && (
@@ -161,7 +180,7 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
             <span className="type-condensed block text-2xl font-semibold text-ink">
               {item.daysLeftAfter}
             </span>
-            days left after this
+            {t("approvals.leftAfter", { count: item.daysLeftAfter })}
           </p>
         )}
       </div>
@@ -180,7 +199,7 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
           />
           <span>
             <strong className="font-semibold text-ink">
-              ShiftPilot AI passed this to you:
+              {t("approvals.aiPassed")}
             </strong>{" "}
             {item.aiNote}
           </span>
@@ -189,10 +208,12 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
       {item.review && (
         <div className="mt-3 rounded-lg border border-amber/50 bg-amber/10 px-3 py-2 text-sm text-text">
           <p className="font-semibold text-ink">
-            {firstName} asked a person to review the AI’s rejection
+            {t("approvals.reviewAsked", { name: firstName })}
           </p>
           {item.review.aiReason && (
-            <p className="mt-1">AI’s reason: {item.review.aiReason}</p>
+            <p className="mt-1">
+              {t("approvals.aiReason", { reason: item.review.aiReason })}
+            </p>
           )}
           {item.review.comment && (
             <p className="mt-1">
@@ -213,15 +234,23 @@ function ApprovalCard({ item }: { item: ApprovalItem }) {
           <p className="flex items-center gap-2 font-semibold text-ink">
             <Users className="size-4" aria-hidden="true" />
             {item.teamSize > 0
-              ? `${offTogether} of ${item.teamSize} people in ${item.teamName} would be off on the same day`
-              : `Others in ${item.teamName} are off on some of these days`}
+              ? t("approvals.offTogether", {
+                  count: offTogether,
+                  size: item.teamSize,
+                  team: item.teamName ?? "",
+                })
+              : t("approvals.othersOff", { team: item.teamName ?? "" })}
           </p>
           <ul className="mt-2 flex flex-col gap-1 text-text">
             {item.overlaps.map((o, i) => (
               <li key={i}>
-                {o.name}: {formatRange(o.startDate, o.endDate)}{" "}
+                {o.name}: {formatRange(o.startDate, o.endDate, false, locale)}{" "}
                 <span className="text-muted">
-                  ({o.status === "approved" ? "approved" : "also waiting"})
+                  (
+                  {o.status === "approved"
+                    ? t("approvals.overlapApproved")
+                    : t("approvals.overlapWaiting")}
+                  )
                 </span>
               </li>
             ))}

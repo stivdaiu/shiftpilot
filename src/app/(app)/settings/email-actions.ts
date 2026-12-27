@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbText } from "@/i18n/server";
+import { getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "@/app/(auth)/actions";
 
@@ -22,9 +24,11 @@ export async function saveEmailPrefs(
     return {
       error:
         error.code === "P0001"
-          ? error.message
-          : "Couldn't save. Please try again.",
+          ? await dbText(error.message)
+          : (await getTranslations("errors"))("saveFailed"),
     };
   revalidatePath("/settings");
-  return { message: "Saved." };
+  return {
+    message: (await getTranslations("settings.account.details"))("saved"),
+  };
 }

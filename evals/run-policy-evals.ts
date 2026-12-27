@@ -113,6 +113,7 @@ async function main() {
           weekday: "Thursday",
           time: "10:00",
           leaveTypes: [],
+          language: "English",
         }),
         prompt: c.question,
         tools: { search_handbook: searchHandbookTool(search) },

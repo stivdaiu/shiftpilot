@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { getTranslations } from "next-intl/server";
+import { errorText, dbText } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { emailInvites } from "@/lib/email/invites";
 import { emailIsConfigured } from "@/lib/email/send";
@@ -19,16 +21,16 @@ export type ImportResult = {
 const MAX_ROWS = 500;
 
 export async function importEmployees(records: unknown): Promise<ImportResult> {
+  const t = await getTranslations("team.import");
   const me = await getCurrentEmployee();
   if (!me || (me.role !== "owner" && me.role !== "hr"))
-    return { error: "Only owners and HR can import people." };
+    return { error: t("ownerOrHr") };
 
   const list = z
     .array(z.record(z.string(), z.string().optional()))
     .max(MAX_ROWS)
     .safeParse(records);
-  if (!list.success)
-    return { error: `The file must have at most ${MAX_ROWS} people.` };
+  if (!list.success) return { error: t("tooMany", { max: MAX_ROWS }) };
 
   const supabase = await createClient();
   const skipped: NonNullable<ImportResult["skipped"]> = [];
@@ -36,25 +38,25 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
     [];
   const seen = new Set<string>();
 
-  list.data.forEach((raw, i) => {
+  for (const [i, raw] of list.data.entries()) {
     const line = Number(raw.line) || i + 2;
     const parsed = importEmployeeSchema.safeParse(raw);
-    const who = raw.fullName || raw.email || "(no name)";
-    if (!parsed.success)
-      return skipped.push({
+    const who = raw.fullName || raw.email || t("noName");
+    if (!parsed.success) {
+      skipped.push({
         line,
         who,
-        reason: parsed.error.issues[0].message,
+        reason: await errorText(parsed.error.issues[0].message),
       });
-    if (seen.has(parsed.data.email))
-      return skipped.push({
-        line,
-        who,
-        reason: "This email appears twice in the file",
-      });
+      continue;
+    }
+    if (seen.has(parsed.data.email)) {
+      skipped.push({ line, who, reason: t("emailTwice") });
+      continue;
+    }
     seen.add(parsed.data.email);
     valid.push({ line, data: parsed.data });
-  });
+  }
 
   if (valid.length) {
     const { data: existing, error } = await supabase
@@ -64,14 +66,14 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
         "email",
         valid.map((v) => v.data.email),
       );
-    if (error) return { error: error.message };
+    if (error) return { error: await dbText(error.message) };
     const taken = new Set(existing.map((e) => e.email));
     for (let i = valid.length - 1; i >= 0; i--) {
       if (taken.has(valid[i].data.email)) {
         skipped.push({
           line: valid[i].line,
           who: valid[i].data.fullName,
-          reason: "Already in your team",
+          reason: t("alreadyIn"),
         });
         valid.splice(i, 1);
       }
@@ -85,7 +87,7 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
   const key = (name: string) => name.trim().replace(/\s+/g, " ").toLowerCase();
   const { data: teams, error: teamsError } =
     await supabase.rpc("team_overview");
-  if (teamsError) return { error: teamsError.message };
+  if (teamsError) return { error: await dbText(teamsError.message) };
   const teamByName = new Map(
     (
       teams as { team_id: string; name: string; manager_id: string | null }[]
@@ -103,9 +105,9 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
         : undefined;
     let reason: string | null = null;
     if (e.teamName && e.role !== "hr" && !team)
-      reason = `Team “${e.teamName}” doesn’t exist. Add it on the Team page first.`;
+      reason = t("teamMissing", { team: e.teamName });
     else if (e.role === "manager" && team && managerTaken.has(team.team_id))
-      reason = `${team.name} already has a manager`;
+      reason = t("hasManager", { team: team.name });
     if (reason) {
       skipped.push({ line, who: e.fullName, reason });
       valid.splice(i--, 1);
@@ -136,7 +138,7 @@ export async function importEmployees(records: unknown): Promise<ImportResult> {
       })),
     )
     .select("id, email");
-  if (error) return { error: error.message };
+  if (error) return { error: await dbText(error.message) };
 
   const notEmailed = emailIsConfigured()
     ? await emailInvites(me, added)

@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Pencil } from "lucide-react";
+import { useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
 import type { LeaveTypeDetails } from "@/lib/leave";
 import { Badge } from "@/components/badge";
@@ -9,7 +10,6 @@ import { Button } from "@/components/button";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
 import { SubmitButton } from "@/components/submit-button";
-import { plural } from "@/lib/leave";
 import { cn } from "@/lib/utils";
 import {
   addLeaveType,
@@ -28,24 +28,21 @@ function TypeOptions({
   aiDecides: boolean;
   aiOn: boolean;
 }) {
+  const t = useTranslations("timeOff.types");
   return (
     <fieldset className="grid gap-3 sm:grid-cols-2">
-      <legend className="sr-only">Options</legend>
+      <legend className="sr-only">{t("options")}</legend>
       <Option
         name="usesBalance"
         defaultChecked={usesBalance}
-        label="Uses holiday days"
-        hint="Days are taken from the yearly holiday days (like annual leave)."
+        label={t("usesBalance")}
+        hint={t("usesBalanceHint")}
       />
       <Option
         name="aiDecides"
         defaultChecked={aiDecides}
-        label="ShiftPilot AI may decide"
-        hint={
-          aiOn
-            ? "Clear cases are approved or rejected right away."
-            : "Works once ShiftPilot AI is on in AI settings."
-        }
+        label={t("aiMay")}
+        hint={aiOn ? t("aiMayHint") : t("aiMayOffHint")}
       />
     </fieldset>
   );
@@ -81,6 +78,7 @@ function Option({
 type State = FormState & { sent?: number };
 
 export function AddLeaveTypeForm({ aiOn }: { aiOn: boolean }) {
+  const t = useTranslations("timeOff.types");
   // `sent` changes after each saved type, which empties the form.
   const [state, action] = useActionState<State, FormData>(
     async (prev, formData) => {
@@ -94,16 +92,16 @@ export function AddLeaveTypeForm({ aiOn }: { aiOn: boolean }) {
     <form action={action} className="flex flex-col gap-4">
       <div key={state.sent ?? 0} className="flex flex-col gap-4">
         <Field
-          label="Name"
+          label={t("name")}
           name="name"
           required
           maxLength={50}
-          placeholder="e.g. Wedding leave"
+          placeholder={t("namePlaceholder")}
         />
         <TypeOptions usesBalance={false} aiDecides={false} aiOn={aiOn} />
       </div>
       <FormMessage error={state.error} message={state.message} />
-      <SubmitButton pendingText="Adding…">Add leave type</SubmitButton>
+      <SubmitButton pendingText={t("adding")}>{t("add")}</SubmitButton>
     </form>
   );
 }
@@ -120,6 +118,8 @@ export function LeaveTypeRow({
   first: boolean;
   last: boolean;
 }) {
+  const t = useTranslations("timeOff.types");
+  const tc = useTranslations("common");
   const [editing, setEditing] = useState(false);
   const [moveState, move, moving] = useActionState<FormState, FormData>(
     moveLeaveType,
@@ -143,22 +143,18 @@ export function LeaveTypeRow({
             {type.name}
           </p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {!type.isActive && <Badge>Hidden</Badge>}
+            {!type.isActive && <Badge>{t("hidden")}</Badge>}
             <Badge tone={type.usesBalance ? "leaf" : "neutral"}>
-              {type.usesBalance
-                ? "Uses holiday days"
-                : "Doesn’t use holiday days"}
+              {type.usesBalance ? t("usesBalance") : t("noBalance")}
             </Badge>
             {type.aiDecides && (
-              <Badge tone="amber">
-                {aiOn ? "ShiftPilot AI decides" : "AI may decide (AI is off)"}
-              </Badge>
+              <Badge tone="amber">{aiOn ? t("aiDecides") : t("aiOff")}</Badge>
             )}
           </div>
           <p className="mt-1.5 text-sm text-muted">
             {type.requestsThisYear === 0
-              ? "Not used this year"
-              : `${plural(type.requestsThisYear, "request")} this year`}
+              ? t("notUsed")
+              : t("usedThisYear", { count: type.requestsThisYear })}
           </p>
         </div>
 
@@ -168,7 +164,7 @@ export function LeaveTypeRow({
             <IconButton
               name="direction"
               value="up"
-              label={`Move ${type.name} up`}
+              label={t("moveUp", { name: type.name })}
               disabled={first || moving}
             >
               <ArrowUp className="size-4" aria-hidden="true" />
@@ -176,7 +172,7 @@ export function LeaveTypeRow({
             <IconButton
               name="direction"
               value="down"
-              label={`Move ${type.name} down`}
+              label={t("moveDown", { name: type.name })}
               disabled={last || moving}
             >
               <ArrowDown className="size-4" aria-hidden="true" />
@@ -190,7 +186,11 @@ export function LeaveTypeRow({
               value={type.isActive ? "false" : "true"}
             />
             <IconButton
-              label={type.isActive ? `Hide ${type.name}` : `Show ${type.name}`}
+              label={
+                type.isActive
+                  ? t("hide", { name: type.name })
+                  : t("show", { name: type.name })
+              }
               disabled={showing}
             >
               {type.isActive ? (
@@ -208,7 +208,7 @@ export function LeaveTypeRow({
             aria-expanded={editing}
           >
             <Pencil className="size-3.5" aria-hidden="true" />
-            {editing ? "Close" : "Edit"}
+            {editing ? tc("close") : tc("edit")}
           </Button>
         </div>
       </div>
@@ -235,6 +235,8 @@ function EditForm({
   aiOn: boolean;
   onDone: () => void;
 }) {
+  const t = useTranslations("timeOff.types");
+  const tc = useTranslations("common");
   const [state, action] = useActionState<FormState, FormData>(
     async (prev, formData) => {
       const result = await updateLeaveType(prev, formData);
@@ -251,7 +253,7 @@ function EditForm({
     >
       <input type="hidden" name="typeId" value={type.id} />
       <Field
-        label="Name"
+        label={t("name")}
         name="name"
         required
         maxLength={50}
@@ -264,15 +266,14 @@ function EditForm({
       />
       {type.requestsThisYear > 0 && (
         <p className="rounded-md border border-amber/50 bg-amber/10 px-3 py-2 text-sm text-ink">
-          {plural(type.requestsThisYear, "request")} this year use this type.
-          Changing “Uses holiday days” changes those people’s balances too.
+          {t("changeWarning", { count: type.requestsThisYear })}
         </p>
       )}
       <FormMessage error={state.error} />
       <div className="flex gap-2">
-        <SubmitButton pendingText="Saving…">Save</SubmitButton>
+        <SubmitButton pendingText={tc("saving")}>{tc("save")}</SubmitButton>
         <Button type="button" variant="ghost" onClick={onDone}>
-          Cancel
+          {tc("cancel")}
         </Button>
       </div>
     </form>

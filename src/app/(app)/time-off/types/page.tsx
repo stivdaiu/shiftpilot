@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { ArrowLeft } from "lucide-react";
+import { getTranslations } from "next-intl/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { listAllLeaveTypes } from "@/lib/leave-server";
 import { getAiSettings } from "@/lib/ai-settings";
@@ -20,8 +21,9 @@ export default async function LeaveTypesPage() {
     listAllLeaveTypes(year),
     getAiSettings(me.company.id),
   ]);
+  const t = await getTranslations("timeOff.types");
   const aiOn = ai.enabled;
-  const visible = types.filter((t) => t.isActive).length;
+  const visible = types.filter((type) => type.isActive).length;
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-8 lg:px-10 lg:py-12">
@@ -29,15 +31,11 @@ export default async function LeaveTypesPage() {
         href="/time-off"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
       >
-        <ArrowLeft className="size-4" aria-hidden="true" /> Time off
+        <ArrowLeft className="size-4" aria-hidden="true" /> {t("back")}
       </Link>
       <header className="mt-3">
-        <h1 className="type-display text-3xl">Leave types</h1>
-        <p className="mt-2 text-muted">
-          What people can choose when they ask for time off. Types can’t be
-          deleted, because old requests use them. Hide a type instead: it leaves
-          the form, and its history stays.
-        </p>
+        <h1 className="type-display text-3xl">{t("title")}</h1>
+        <p className="mt-2 text-muted">{t("intro")}</p>
       </header>
 
       <section
@@ -46,18 +44,22 @@ export default async function LeaveTypesPage() {
       >
         <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
           <h2 id="types-heading" className="font-semibold text-ink">
-            Your leave types
+            {t("yours")}
           </h2>
           <p className="text-sm text-muted">
-            {visible} shown
-            {types.length > visible ? `, ${types.length - visible} hidden` : ""}
+            {types.length > visible
+              ? t("shownHidden", {
+                  shown: visible,
+                  hidden: types.length - visible,
+                })
+              : t("shown", { shown: visible })}
           </p>
         </div>
         <ul className="divide-y divide-line">
-          {types.map((t, i) => (
+          {types.map((type, i) => (
             <LeaveTypeRow
-              key={t.id}
-              type={t}
+              key={type.id}
+              type={type}
               aiOn={aiOn}
               first={i === 0}
               last={i === types.length - 1}
@@ -71,11 +73,9 @@ export default async function LeaveTypesPage() {
         className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-6"
       >
         <h2 id="add-heading" className="font-semibold text-ink">
-          Add a leave type
+          {t("addTitle")}
         </h2>
-        <p className="mt-1 text-sm text-muted">
-          For example wedding leave, study leave, or a day for moving house.
-        </p>
+        <p className="mt-1 text-sm text-muted">{t("addIntro")}</p>
         <div className="mt-4">
           <AddLeaveTypeForm aiOn={aiOn} />
         </div>

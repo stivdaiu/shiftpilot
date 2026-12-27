@@ -2,6 +2,7 @@
 
 import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { saveEmployee } from "./actions";
 import { createDefaultTemplates } from "@/app/(app)/schedule/actions";
 import {
@@ -13,8 +14,9 @@ import {
 import {
   formatHours,
   formatShift,
+  ISO_WEEKDAYS,
   shiftHours,
-  WEEKDAYS,
+  weekdayName,
   weeklyHours,
   type RegularSummary,
   type ShiftTemplate,
@@ -42,6 +44,9 @@ export function EmployeeForm({
   templates,
   regular,
 }: Props) {
+  const t = useTranslations("team.form");
+  const tc = useTranslations("common");
+  const locale = useLocale();
   const [state, formAction] = useActionState<FormState, FormData>(
     saveEmployee,
     {},
@@ -63,7 +68,7 @@ export function EmployeeForm({
   const [templateId, setTemplateId] = useState(initialShift.templateId);
   const [days, setDays] = useState(initialShift.days);
   const scheduled = role !== "owner" && role !== "hr"; // owner and HR aren't scheduled
-  const template = templates.find((t) => t.id === templateId);
+  const template = templates.find((s) => s.id === templateId);
   // A week with different shifts on some days (set in Schedule) keeps its saved
   // hours, until the shift or the days are changed here.
   const keepsMixed =
@@ -73,7 +78,11 @@ export function EmployeeForm({
   // "40h a week (8h × 5 days)". The server works it out again when saving.
   const weekLine =
     template && !keepsMixed && days.length > 0
-      ? `${formatHours(weeklyHours(template, days.length))} a week (${formatHours(shiftHours(template.start, template.end))} × ${days.length} ${days.length === 1 ? "day" : "days"})`
+      ? t("weekLine", {
+          week: formatHours(weeklyHours(template, days.length), locale),
+          shift: formatHours(shiftHours(template.start, template.end), locale),
+          count: days.length,
+        })
       : undefined;
 
   return (
@@ -82,53 +91,49 @@ export function EmployeeForm({
       <fieldset disabled={!canEdit || isOwner} className="flex flex-col gap-6">
         <div className="grid gap-6 sm:grid-cols-2">
           <Field
-            label="Full name"
+            label={t("fullName")}
             name="fullName"
             defaultValue={employee?.fullName}
             autoComplete="off"
             required
           />
           <Field
-            label="Email"
+            label={t("email")}
             name="email"
             type="email"
             defaultValue={employee?.email}
             readOnly={employee?.hasLogin}
-            hint={
-              employee?.hasLogin
-                ? "This is their login, so it can't change."
-                : "They'll use it to join."
-            }
+            hint={employee?.hasLogin ? t("emailLocked") : t("emailHint")}
             required
           />
           <Field
-            label="Phone"
+            label={t("phone")}
             name="phone"
             type="tel"
             defaultValue={employee?.phone ?? ""}
           />
           <Field
-            label="Job title"
+            label={t("jobTitle")}
             name="jobTitle"
-            placeholder="Waiter, cook, cashier…"
+            placeholder={t("jobTitlePlaceholder")}
             defaultValue={employee?.jobTitle ?? ""}
           />
         </div>
 
         <div className="grid gap-6 sm:grid-cols-2">
           {isOwner ? (
-            <Field label="Role" value="Owner" readOnly />
+            <Field label={t("role")} value={tc("roles.owner")} readOnly />
           ) : (
             <Select
-              label="Role"
+              label={t("role")}
               name="role"
               value={role}
               onChange={(e) => setRole(e.target.value as Role)}
-              hint="Managers also approve their team. HR manages everyone except the owner."
+              hint={t("roleHint")}
             >
               {ASSIGNABLE_ROLES.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
+                <option key={r} value={r}>
+                  {tc(`roles.${r}`)}
                 </option>
               ))}
             </Select>
@@ -157,8 +162,8 @@ export function EmployeeForm({
       />
       {canEdit && !isOwner && (
         <div className="sm:max-w-56">
-          <SubmitButton pendingText="Saving…" disabled={needsTeam}>
-            {employee ? "Save changes" : "Add and create invite"}
+          <SubmitButton pendingText={tc("saving")} disabled={needsTeam}>
+            {employee ? t("saveChanges") : t("addAndInvite")}
           </SubmitButton>
         </div>
       )}
@@ -187,15 +192,17 @@ function ShiftFields({
   isNew: boolean;
   weekLine?: string; // "40h a week (8h × 5 days)"
 }) {
+  const t = useTranslations("team.form");
+  const locale = useLocale();
   const [adding, startAdding] = useTransition();
   const [addError, setAddError] = useState<string>();
 
   if (templates.length === 0) {
     return (
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-semibold text-ink">Shift</span>
+        <span className="text-sm font-semibold text-ink">{t("shift")}</span>
         <p className="flex flex-wrap items-center gap-3 text-sm text-muted">
-          No shift types yet.
+          {t("noShiftTypes")}
           <button
             type="button"
             disabled={adding}
@@ -207,7 +214,7 @@ function ShiftFields({
             }
             className={buttonClasses({ variant: "secondary", size: "sm" })}
           >
-            {adding ? "Adding…" : "Add Morning, Evening, Night"}
+            {adding ? t("adding") : t("addDefaults")}
           </button>
         </p>
         {addError && <FormMessage error={addError} />}
@@ -221,40 +228,35 @@ function ShiftFields({
   return (
     <div className="grid gap-6 sm:grid-cols-[minmax(0,1fr)_auto]">
       <Select
-        label="Shift"
+        label={t("shift")}
         name="shiftTemplateId"
         value={templateId}
         onChange={(e) => onTemplate(e.target.value)}
-        hint={
-          mixed
-            ? "Different shifts on some days. Change them in Schedule."
-            : isNew
-              ? "Their regular week, starting today."
-              : "Changes apply from today."
-        }
+        hint={mixed ? t("mixedHint") : isNew ? t("newHint") : t("fromToday")}
       >
-        <option value="">No shift</option>
-        {templates.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name} {formatShift(t)}
+        <option value="">{t("noShift")}</option>
+        {templates.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name} {formatShift(s)}
           </option>
         ))}
       </Select>
 
       {templateId && (
         <fieldset className="flex flex-col gap-1.5">
-          <legend className="text-sm font-semibold text-ink">Work days</legend>
+          <legend className="text-sm font-semibold text-ink">
+            {t("workDays")}
+          </legend>
           <div className="mt-1.5 flex gap-1">
-            {WEEKDAYS.map((name, i) => {
-              const d = i + 1;
+            {ISO_WEEKDAYS.map((d) => {
               const on = days.includes(d);
               return (
                 <button
-                  key={name}
+                  key={d}
                   type="button"
                   onClick={() => toggle(d)}
                   aria-pressed={on}
-                  aria-label={name}
+                  aria-label={weekdayName(d, locale)}
                   className={cn(
                     "flex size-11 items-center justify-center rounded-md border text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-amber",
                     on
@@ -262,7 +264,7 @@ function ShiftFields({
                       : "border-line bg-surface text-muted hover:border-ink hover:text-ink",
                   )}
                 >
-                  {name.slice(0, 2)}
+                  {weekdayName(d, locale, "short")}
                 </button>
               );
             })}
@@ -287,12 +289,13 @@ function TeamField({
   teams: TeamInfo[];
   employee?: Employee;
 }) {
+  const t = useTranslations("team.form");
   if (role === "owner" || role === "hr") {
     return (
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-semibold text-ink">Team</span>
+        <span className="text-sm font-semibold text-ink">{t("team")}</span>
         <p className="flex h-11 items-center rounded-md border border-dashed border-line px-3 text-sm text-muted">
-          Company-wide: {role === "owner" ? "the owner" : "HR"} sees every team
+          {role === "owner" ? t("companyWideOwner") : t("companyWideHr")}
         </p>
       </div>
     );
@@ -301,15 +304,18 @@ function TeamField({
   if (teams.length === 0) {
     return (
       <div className="flex flex-col gap-1.5">
-        <span className="text-sm font-semibold text-ink">Team</span>
+        <span className="text-sm font-semibold text-ink">{t("team")}</span>
         <p className="text-sm text-muted">
-          <Link
-            href="/team?tab=teams"
-            className="font-semibold text-ink underline underline-offset-2"
-          >
-            Add a team first
-          </Link>
-          , then add people to it.
+          {t.rich("addTeamFirst", {
+            link: (chunks) => (
+              <Link
+                href="/team?tab=teams"
+                className="font-semibold text-ink underline underline-offset-2"
+              >
+                {chunks}
+              </Link>
+            ),
+          })}
         </p>
       </div>
     );
@@ -318,22 +324,24 @@ function TeamField({
   const isManager = role === "manager";
   return (
     <Select
-      label={isManager ? "Team they manage" : "Team"}
+      label={isManager ? t("teamManaged") : t("team")}
       name="teamId"
       defaultValue={employee?.teamId ?? ""}
       required
-      hint={isManager ? "Each team has one manager." : undefined}
+      hint={isManager ? t("oneManager") : undefined}
     >
       <option value="" disabled>
-        Choose a team
+        {t("chooseTeam")}
       </option>
-      {teams.map((t) => {
+      {teams.map((team) => {
         const taken =
-          isManager && t.managerId !== null && t.managerId !== employee?.id;
+          isManager &&
+          team.managerId !== null &&
+          team.managerId !== employee?.id;
         return (
-          <option key={t.id} value={t.id} disabled={taken}>
-            {t.name}
-            {taken ? ` (manager: ${t.managerName})` : ""}
+          <option key={team.id} value={team.id} disabled={taken}>
+            {team.name}
+            {taken ? ` ${t("takenBy", { name: team.managerName ?? "" })}` : ""}
           </option>
         );
       })}

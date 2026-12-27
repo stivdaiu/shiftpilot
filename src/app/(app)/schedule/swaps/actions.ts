@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
+import { getTranslations } from "next-intl/server";
+import { errorText, dbText } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { flushOutbox } from "@/lib/email/outbox";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -14,12 +16,21 @@ import type { DayShift } from "@/lib/swaps";
 import type { FormState } from "@/app/(auth)/actions";
 
 // The database checks every rule (migration 0021) and answers with a friendly
-// message (code P0001), so we show that text as it is.
-function dbError(error: { code?: string; message: string }): FormState {
-  if (error.code === "P0001") return { error: error.message };
-  if (error.code === "42501") return { error: "You can't do this." };
-  return { error: "Something went wrong. Please try again." };
+// message (code P0001), shown in the user's language (dbText).
+async function dbError(error: {
+  code?: string;
+  message: string;
+}): Promise<FormState> {
+  if (error.code === "P0001") return { error: await dbText(error.message) };
+  return {
+    error: await errorText(error.code === "42501" ? "cantDo" : "generic"),
+  };
 }
+
+const texts = () => getTranslations("swaps.actions");
+const invalid = async (issues: { message: string }[]): Promise<FormState> => ({
+  error: await errorText(issues[0].message),
+});
 
 // After every change: show it, and send the emails it created.
 function refresh() {
@@ -36,11 +47,12 @@ export type SwapOptions = { colleagues?: SwapColleague[]; error?: string };
 // Read by the swap panel when it opens: the active colleagues of my team, each with
 // their shifts of the next 4 weeks. Only days and times are sent to the browser.
 export async function loadSwapOptions(): Promise<SwapOptions> {
+  const t = await texts();
   const me = await getCurrentEmployee();
-  if (!me) return { error: "You can't do this." };
+  if (!me) return { error: await errorText("cantDo") };
   try {
     const teamId = (await getEmployee(me.id))?.teamId;
-    if (!teamId) return { error: "You need to be in a team to swap shifts." };
+    if (!teamId) return { error: t("needTeam") };
 
     const today = todayIn(me.company.timezone).toISOString().slice(0, 10);
     const last = addDays(today, 27);
@@ -70,19 +82,20 @@ export async function loadSwapOptions(): Promise<SwapOptions> {
         .map((m) => ({ id: m.id, name: m.fullName, shifts: shiftsOf(m.id) })),
     };
   } catch {
-    return { error: "Couldn't load your team. Please try again." };
+    return { error: t("loadFailed") };
   }
 }
 
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a shift");
+// The messages are keys of "errors" in messages/*.json.
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "chooseShift");
 const requestSchema = z.object({
-  day: z.iso.date("Choose a shift"),
+  day: z.iso.date("chooseShift"),
   start: time,
-  kind: z.enum(["give_away", "swap"], "Choose “Give away” or “Swap”"),
-  colleague: z.uuid("Choose a colleague").nullable(),
-  theirDay: z.iso.date("Choose one of their shifts").nullable(),
+  kind: z.enum(["give_away", "swap"], "swapKind"),
+  colleague: z.uuid("colleague").nullable(),
+  theirDay: z.iso.date("theirShift").nullable(),
   theirStart: time.nullable(),
-  note: z.string().trim().max(300, "Keep the note under 300 characters"),
+  note: z.string().trim().max(300, "note300"),
 });
 
 export async function requestSwap(
@@ -102,7 +115,7 @@ export async function requestSwap(
     theirStart: theirStart || null,
     note: formData.get("note") ?? "",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error.issues);
   const s = parsed.data;
 
   const supabase = await createClient();
@@ -118,12 +131,12 @@ export async function requestSwap(
   if (error) return dbError(error);
 
   refresh();
-  return { message: "Request sent." };
+  return { message: (await texts())("sent") };
 }
 
 // ---------- Answer, decide, cancel ----------
 
-const swapId = z.uuid("Swap not found.");
+const swapId = z.uuid("swapNotFound");
 
 // A colleague accepts or declines.
 export async function answerSwap(
@@ -133,10 +146,10 @@ export async function answerSwap(
   const parsed = z
     .object({
       id: swapId,
-      answer: z.enum(["accept", "decline"], "Choose accept or decline"),
+      answer: z.enum(["accept", "decline"], "acceptOrDecline"),
     })
     .safeParse({ id: formData.get("id"), answer: formData.get("answer") });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error.issues);
   const accept = parsed.data.answer === "accept";
 
   const supabase = await createClient();
@@ -148,11 +161,8 @@ export async function answerSwap(
 
   refresh();
   // Declining a request to the whole team changes nothing: the row stays, so say why.
-  return {
-    message: accept
-      ? "Accepted."
-      : "Declined. A request to the whole team stays open for the others.",
-  };
+  const t = await texts();
+  return { message: accept ? t("accepted") : t("declined") };
 }
 
 // An approver approves (the schedule changes) or rejects.
@@ -163,18 +173,15 @@ export async function decideSwap(
   const parsed = z
     .object({
       id: swapId,
-      decision: z.enum(["approve", "reject"], "Choose approve or reject"),
-      reason: z
-        .string()
-        .trim()
-        .max(300, "Keep the reason under 300 characters"),
+      decision: z.enum(["approve", "reject"], "approveOrReject"),
+      reason: z.string().trim().max(300, "reason300"),
     })
     .safeParse({
       id: formData.get("id"),
       decision: formData.get("decision"),
       reason: formData.get("reason") ?? "",
     });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error.issues);
   const { id, decision, reason } = parsed.data;
 
   const supabase = await createClient();
@@ -186,7 +193,8 @@ export async function decideSwap(
   if (error) return dbError(error);
 
   refresh();
-  return { message: decision === "approve" ? "Approved." : "Rejected." };
+  const t = await texts();
+  return { message: decision === "approve" ? t("approved") : t("rejected") };
 }
 
 export async function cancelSwap(
@@ -194,12 +202,12 @@ export async function cancelSwap(
   formData: FormData,
 ): Promise<FormState> {
   const id = swapId.safeParse(formData.get("id"));
-  if (!id.success) return { error: id.error.issues[0].message };
+  if (!id.success) return invalid(id.error.issues);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_swap", { swap: id.data });
   if (error) return dbError(error);
 
   refresh();
-  return { message: "Cancelled." };
+  return { message: (await texts())("cancelled") };
 }

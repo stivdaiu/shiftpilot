@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -28,23 +29,18 @@ export async function uploadHandbook(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const t = await getTranslations("settings.handbook");
   const me = await getCurrentEmployee();
-  if (!me || !isManager(me.role))
-    return { error: "Only the owner or HR can upload the handbook." };
-  if (!embeddingsConfigured())
-    return {
-      error:
-        "Handbook search isn't set up on this server (missing OpenAI key).",
-    };
+  if (!me || !isManager(me.role)) return { error: t("errors.onlyUpload") };
+  if (!embeddingsConfigured()) return { error: t("errors.notSetUp") };
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0)
-    return { error: "Choose a file to upload." };
-  if (!HANDBOOK_TYPES.some((t) => file.name.toLowerCase().endsWith(t))) {
-    return { error: "Upload a PDF, Word (.docx), .txt or .md file." };
+    return { error: t("errors.chooseFile") };
+  if (!HANDBOOK_TYPES.some((ext) => file.name.toLowerCase().endsWith(ext))) {
+    return { error: t("errors.fileType") };
   }
-  if (file.size > MAX_HANDBOOK_BYTES)
-    return { error: "The file is bigger than 4 MB. Split it into parts." };
+  if (file.size > MAX_HANDBOOK_BYTES) return { error: t("errors.tooBig") };
   const title =
     formData.get("title")?.toString().trim().slice(0, 120) ||
     file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ");
@@ -53,20 +49,13 @@ export async function uploadHandbook(
   try {
     text = await extractText(file);
   } catch {
-    return {
-      error:
-        "Couldn't read this file. If it's a scanned PDF (a picture of text), upload a Word or text version.",
-    };
+    return { error: t("errors.unreadable") };
   }
   const chunks = chunkText(text);
   if (chunks.length === 0) {
-    return {
-      error:
-        "No text found in this file. If it's a scanned PDF, upload a Word or text version.",
-    };
+    return { error: t("errors.noText") };
   }
-  if (chunks.length > MAX_CHUNKS)
-    return { error: "This document is too long. Split it into parts." };
+  if (chunks.length > MAX_CHUNKS) return { error: t("errors.tooLong") };
 
   const supabase = await createClient();
   const { data: doc, error: docError } = await supabase
@@ -81,8 +70,7 @@ export async function uploadHandbook(
     })
     .select("id")
     .single();
-  if (docError || !doc)
-    return { error: "Couldn't save the document. Please try again." };
+  if (docError || !doc) return { error: t("errors.saveFailed") };
 
   try {
     const { embeddings } = await embedChunks(title, chunks);
@@ -103,15 +91,12 @@ export async function uploadHandbook(
     }
   } catch {
     await supabase.from("handbook_documents").delete().eq("id", doc.id); // don't leave a half-saved document
-    return {
-      error:
-        "Couldn't process the document (the AI service may be busy). Please try again.",
-    };
+    return { error: t("errors.processFailed") };
   }
 
   revalidatePath("/settings/handbook");
   return {
-    message: `Added “${title}”: ${chunks.length} sections are now searchable.`,
+    message: t("add.added", { title, count: chunks.length }),
   };
 }
 
@@ -119,18 +104,18 @@ export async function deleteHandbook(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const t = await getTranslations("settings.handbook");
   const id = z.uuid().safeParse(formData.get("documentId"));
-  if (!id.success) return { error: "Document not found." };
+  if (!id.success) return { error: t("errors.notFound") };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("handbook_documents")
     .delete()
     .eq("id", id.data)
     .select("id");
-  if (error || data.length === 0)
-    return { error: "Couldn't remove the document." };
+  if (error || data.length === 0) return { error: t("errors.removeFailed") };
   revalidatePath("/settings/handbook");
-  return { message: "Removed." };
+  return { message: t("removed") };
 }
 
 export type SearchState = {
@@ -144,15 +129,15 @@ export async function testHandbookSearch(
   _prev: SearchState,
   formData: FormData,
 ): Promise<SearchState> {
+  const t = await getTranslations("settings.handbook.errors");
   const me = await getCurrentEmployee();
-  if (!me || !isManager(me.role))
-    return { error: "Only the owner or HR can test the search." };
+  if (!me || !isManager(me.role)) return { error: t("onlyTest") };
   const question =
     formData.get("question")?.toString().trim().slice(0, 300) ?? "";
-  if (question.length < 3) return { error: "Type a question first." };
+  if (question.length < 3) return { error: t("typeQuestion") };
   try {
     return { question, hits: await searchHandbook(question, 3) };
   } catch {
-    return { question, error: "Search failed. Please try again." };
+    return { question, error: t("searchFailed") };
   }
 }

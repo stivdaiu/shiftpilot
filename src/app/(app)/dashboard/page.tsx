@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { CalendarClock, Check } from "lucide-react";
+import { getLocale, getTranslations } from "next-intl/server";
+import type { Locale } from "@/i18n/locales";
 import { getCurrentEmployee } from "@/lib/auth";
 import { countEmployees } from "@/lib/team-server";
 import { getBalance } from "@/lib/leave-server";
@@ -23,30 +25,19 @@ import { cn } from "@/lib/utils";
 import { SwapLabel } from "../schedule/swaps/swap-label";
 import { SwapButton } from "../schedule/swaps/swap-panel";
 
+// The texts are in the messages: dashboard.setup.<key>.
 const SETUP = [
-  { title: "Create your company", text: "Done. You're the owner.", href: null },
-  {
-    title: "Add your team",
-    text: "Add people and send them an invite link.",
-    href: "/team",
-  },
-  {
-    title: "Set your shift times",
-    text: "Morning, evening, night, or your own.",
-    href: null,
-  },
-  {
-    title: "Publish your first week",
-    text: "Your team sees their shifts on their phone.",
-    href: null,
-  },
-];
+  { key: "company", href: null },
+  { key: "team", href: "/team" },
+  { key: "shifts", href: null },
+  { key: "publish", href: null },
+] as const;
 
-// "14:05" now, in the company's time zone.
+// The greeting for the hour now, in the company's time zone.
 function greeting(hour: number) {
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return "morning";
+  if (hour < 18) return "afternoon";
+  return "evening";
 }
 
 export default async function DashboardPage() {
@@ -54,6 +45,10 @@ export default async function DashboardPage() {
   if (!employee) redirect("/onboarding");
   if (!employee.company.onboarded) redirect("/onboarding/settings");
 
+  const [t, locale] = await Promise.all([
+    getTranslations("dashboard"),
+    getLocale(),
+  ]);
   const canManage = employee.role === "owner" || employee.role === "hr";
   // Steps done so far: the company exists, and the team counts once someone else is added.
   const doneSteps = canManage && (await countEmployees()) > 1 ? 2 : 1;
@@ -79,10 +74,14 @@ export default async function DashboardPage() {
     <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
       <header>
         <p className="type-condensed text-lg font-semibold text-muted">
-          {formatDay(today, { weekday: "long", day: "numeric", month: "long" })}
+          {formatDay(
+            today,
+            { weekday: "long", day: "numeric", month: "long" },
+            locale,
+          )}
         </p>
         <h1 className="type-display mt-1 text-3xl sm:text-4xl">
-          {greeting(hourIn(tz))}, {firstName}
+          {t(`greeting.${greeting(hourIn(tz))}`, { name: firstName })}
         </h1>
       </header>
       {/* A column, so "My shifts" can move to the top on phones */}
@@ -93,6 +92,7 @@ export default async function DashboardPage() {
             today={todayIso}
             meId={employee.id}
             swaps={swapMarks(swaps)}
+            locale={locale}
           />
         )}
         {aiIsConfigured() && (
@@ -114,9 +114,10 @@ export default async function DashboardPage() {
               <CalendarClock className="size-5" aria-hidden="true" />
             </span>
             <span>
-              <span className="block text-sm text-muted">Next shift</span>
+              <span className="block text-sm text-muted">{t("nextShift")}</span>
               <span className="type-condensed block text-xl font-semibold text-ink">
-                {relativeDay(nextShift.day, todayIso)}, {formatShift(nextShift)}
+                {relativeDay(nextShift.day, todayIso, locale)},{" "}
+                {formatShift(nextShift)}
                 {nextShift.templateName && `, ${nextShift.templateName}`}
               </span>
             </span>
@@ -129,11 +130,21 @@ export default async function DashboardPage() {
         >
           <div className="flex items-baseline justify-between border-b border-line px-5 py-4">
             <h2 id="week-heading" className="font-semibold text-ink">
-              This week
+              {t("thisWeek")}
             </h2>
             <span className="type-condensed text-sm font-semibold text-muted">
-              {formatDay(week[0], { day: "numeric", month: "short" })} to{" "}
-              {formatDay(week[6], { day: "numeric", month: "short" })}
+              {t("weekRange", {
+                start: formatDay(
+                  week[0],
+                  { day: "numeric", month: "short" },
+                  locale,
+                ),
+                end: formatDay(
+                  week[6],
+                  { day: "numeric", month: "short" },
+                  locale,
+                ),
+              })}
             </span>
           </div>
           <ol className="grid grid-cols-7 divide-x divide-line">
@@ -148,7 +159,7 @@ export default async function DashboardPage() {
                   )}
                 >
                   <span className="block text-xs text-muted">
-                    {formatDay(day, { weekday: "short" })}
+                    {formatDay(day, { weekday: "short" }, locale)}
                   </span>
                   <span
                     className={cn(
@@ -156,22 +167,21 @@ export default async function DashboardPage() {
                       isToday ? "bg-ink text-surface" : "text-ink",
                     )}
                   >
-                    {formatDay(day, { day: "numeric" })}
+                    {formatDay(day, { day: "numeric" }, locale)}
                   </span>
                 </li>
               );
             })}
           </ol>
           <p className="border-t border-line px-5 py-4 text-sm text-muted">
-            No shifts yet. Once your team is added, you&apos;ll plan the week
-            here.
+            {t("noShiftsYet")}
           </p>
         </section>
 
         {canManage && (
           <section aria-labelledby="setup-heading" className="mt-8">
             <h2 id="setup-heading" className="font-semibold text-ink">
-              Get {employee.company.name} ready
+              {t("getReady", { company: employee.company.name })}
             </h2>
             <ol className="mt-4 grid gap-3 sm:grid-cols-2">
               {SETUP.map((step, i) => {
@@ -179,7 +189,7 @@ export default async function DashboardPage() {
                 const next = i === doneSteps;
                 return (
                   <li
-                    key={step.title}
+                    key={step.key}
                     className={cn(
                       "flex gap-4 rounded-xl border bg-surface p-4",
                       next ? "border-ink" : "border-line",
@@ -196,7 +206,7 @@ export default async function DashboardPage() {
                       )}
                     >
                       {done ? (
-                        <Check className="size-4" aria-label="Done" />
+                        <Check className="size-4" aria-label={t("done")} />
                       ) : (
                         i + 1
                       )}
@@ -215,13 +225,15 @@ export default async function DashboardPage() {
                             href={step.href}
                             className="underline-offset-4 hover:underline"
                           >
-                            {step.title}
+                            {t(`setup.${step.key}.title`)}
                           </Link>
                         ) : (
-                          step.title
+                          t(`setup.${step.key}.title`)
                         )}
                       </h3>
-                      <p className="mt-0.5 text-sm text-muted">{step.text}</p>
+                      <p className="mt-0.5 text-sm text-muted">
+                        {t(`setup.${step.key}.text`)}
+                      </p>
                     </div>
                   </li>
                 );
@@ -235,17 +247,20 @@ export default async function DashboardPage() {
 }
 
 // The person's next 7 days. On phones it's the first card on the page.
-function MyShiftsCard({
+async function MyShiftsCard({
   days,
   today,
   meId,
   swaps,
+  locale,
 }: {
   days: Record<string, ScheduleDay>;
   today: string;
   meId: string;
   swaps: SwapMark[];
+  locale: Locale;
 }) {
+  const t = await getTranslations("dashboard");
   const dates = Array.from({ length: 7 }, (_, i) => addDays(today, i));
   const total = dates.reduce(
     (h, d) => h + (days[d]?.shifts.reduce((x, s) => x + s.hours, 0) ?? 0),
@@ -260,11 +275,11 @@ function MyShiftsCard({
     >
       <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4">
         <h2 id="my-shifts-heading" className="font-semibold text-ink">
-          My shifts
+          {t("myShifts")}
         </h2>
         {anyShift && (
           <span className="type-condensed text-sm font-semibold text-muted">
-            Next 7 days · {formatHours(total)}
+            {t("next7", { hours: formatHours(total, locale) })}
           </span>
         )}
       </div>
@@ -288,14 +303,14 @@ function MyShiftsCard({
                       : "text-muted",
                   )}
                 >
-                  {relativeDay(d, today)}
+                  {relativeDay(d, today, locale)}
                 </span>
                 <div className="flex flex-1 flex-col gap-0.5">
                   {day?.timeOff ? (
                     <span className="text-muted">{day.timeOff}</span>
                   ) : day?.holiday ? (
                     <span className="text-muted">
-                      {day.holiday} · public holiday
+                      {t("holiday", { name: day.holiday })}
                     </span>
                   ) : day?.shifts.length ? (
                     day.shifts.map((s, i) => {
@@ -330,7 +345,7 @@ function MyShiftsCard({
                       );
                     })
                   ) : (
-                    <span className="text-muted">Day off</span>
+                    <span className="text-muted">{t("dayOff")}</span>
                   )}
                 </div>
               </li>
@@ -338,16 +353,14 @@ function MyShiftsCard({
           })}
         </ul>
       ) : (
-        <p className="px-5 py-6 text-sm text-muted">
-          No shifts planned for you yet.
-        </p>
+        <p className="px-5 py-6 text-sm text-muted">{t("noShiftsForYou")}</p>
       )}
       <div className="border-t border-line px-5 py-3">
         <Link
           href="/schedule"
           className="text-sm font-semibold text-ink underline-offset-4 hover:underline"
         >
-          See my schedule
+          {t("seeSchedule")}
         </Link>
       </div>
     </section>

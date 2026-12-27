@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { getTranslations } from "next-intl/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { emailIsConfigured } from "@/lib/email/send";
 import { getEmployee, listTeams } from "@/lib/team-server";
-import { ROLE_LABELS, STATUS_BADGE } from "@/lib/team";
+import { STATUS_TONE } from "@/lib/team";
 import { getRegularWeek, listTemplates } from "@/lib/schedule-server";
 import { summarizeRegular } from "@/lib/schedule";
 import { todayIn } from "@/lib/dates";
@@ -44,6 +45,11 @@ export default async function EmployeePage({ params, searchParams }: Props) {
     (me.role === "owner" || me.role === "hr") &&
     !(me.role === "hr" && employee.role === "owner");
   const isMe = employee.id === me.id;
+  const [t, tc] = await Promise.all([
+    getTranslations("team"),
+    getTranslations("common"),
+  ]);
+  const firstName = employee.fullName.split(" ")[0];
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-5 py-8 lg:px-10 lg:py-12">
@@ -52,42 +58,51 @@ export default async function EmployeePage({ params, searchParams }: Props) {
           href="/team"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
         >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Team
+          <ArrowLeft className="size-4" aria-hidden="true" /> {t("page.title")}
         </Link>
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <h1 className="type-display text-3xl">{employee.fullName}</h1>
-          <Badge tone={STATUS_BADGE[employee.status].tone}>
-            {STATUS_BADGE[employee.status].label}
+          <Badge tone={STATUS_TONE[employee.status]}>
+            {t(`status.${employee.status}`)}
           </Badge>
         </div>
         <p className="mt-1 text-muted">
-          {ROLE_LABELS[employee.role]}
-          {employee.teamName ? ` in ${employee.teamName}` : ""}
+          {employee.teamName
+            ? t("person.roleInTeam", {
+                role: tc(`roles.${employee.role}`),
+                team: employee.teamName,
+              })
+            : tc(`roles.${employee.role}`)}
         </p>
       </div>
 
       {added && (
         <FormMessage
-          message={`${employee.fullName.split(" ")[0]} was added. ${
+          message={
             invite === "sent"
-              ? `We emailed the invite to ${employee.email}.`
-              : "Now send them an invite link."
-          }`}
+              ? t("person.addedEmailed", {
+                  name: firstName,
+                  email: employee.email,
+                })
+              : t("person.added", { name: firstName })
+          }
         />
       )}
 
       {added && invite === "failed" && (
-        <FormMessage notice="Couldn't email the invite. Copy the link instead." />
+        <FormMessage notice={t("invite.emailFailed")} />
       )}
 
       {shiftError && (
-        <FormMessage notice={`Saved, but the shift wasn't: ${shiftError}`} />
+        <FormMessage
+          notice={t("actions.shiftNotSaved", { reason: shiftError })}
+        />
       )}
 
       {canManage && employee.status === "invited" && (
         <InvitePanel
           employeeId={employee.id}
-          firstName={employee.fullName.split(" ")[0]}
+          firstName={firstName}
           companyName={me.company.name}
           expiresAt={employee.inviteExpiresAt}
           canEmail={emailIsConfigured()}

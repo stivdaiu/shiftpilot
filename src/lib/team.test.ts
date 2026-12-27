@@ -28,13 +28,13 @@ describe("employeeSchema", () => {
   it("needs a team for employees and managers", () => {
     for (const role of ["employee", "manager"]) {
       const issue = errorOf({ role, teamId: undefined });
-      expect(issue?.message).toBe("Choose a team");
+      expect(issue?.message).toBe("chooseTeam");
       expect(issue?.path).toEqual(["teamId"]);
     }
   });
 
   it("reads an empty team field as no team", () => {
-    expect(errorOf({ teamId: "" })?.message).toBe("Choose a team");
+    expect(errorOf({ teamId: "" })?.message).toBe("chooseTeam");
   });
 
   it("doesn't need a team for HR", () => {
@@ -48,19 +48,14 @@ describe("employeeSchema", () => {
   });
 
   it("refuses a wrong email, a short name and the owner role", () => {
-    expect(errorOf({ email: "ana@" })?.message).toBe("Enter a valid email");
-    expect(errorOf({ fullName: " A " })?.message).toBe(
-      "Enter the person's full name",
-    );
-    expect(errorOf({ role: "owner" })?.message).toBe(
-      "Role must be Employee, Manager or HR",
-    );
+    // The messages are keys of "errors" in messages/*.json.
+    expect(errorOf({ email: "ana@" })?.message).toBe("email");
+    expect(errorOf({ fullName: " A " })?.message).toBe("fullName");
+    expect(errorOf({ role: "owner" })?.message).toBe("role");
   });
 
   it("refuses a team that isn't an id from the list", () => {
-    expect(errorOf({ teamId: "Kitchen" })?.message).toBe(
-      "Choose a team from the list",
-    );
+    expect(errorOf({ teamId: "Kitchen" })?.message).toBe("teamFromList");
   });
 
   it("makes empty optional fields undefined", () => {
@@ -79,19 +74,22 @@ describe("employeeSchema", () => {
 });
 
 describe("teamOrRole", () => {
+  const roleName = (role: "owner" | "hr") =>
+    role === "owner" ? "Owner" : "HR";
+
   it("shows the team when there is one", () => {
-    expect(teamOrRole("Kitchen", "employee")).toBe("Kitchen");
-    expect(teamOrRole("Kitchen", "hr")).toBe("Kitchen");
+    expect(teamOrRole("Kitchen", "employee", roleName)).toBe("Kitchen");
+    expect(teamOrRole("Kitchen", "hr", roleName)).toBe("Kitchen");
   });
 
   it("shows the role for owner and HR without a team", () => {
-    expect(teamOrRole(null, "owner")).toBe("Owner");
-    expect(teamOrRole(undefined, "hr")).toBe("HR");
+    expect(teamOrRole(null, "owner", roleName)).toBe("Owner");
+    expect(teamOrRole(undefined, "hr", roleName)).toBe("HR");
   });
 
   it("shows nothing for others without a team", () => {
-    expect(teamOrRole(null, "employee")).toBeNull();
-    expect(teamOrRole("", "manager")).toBeNull();
-    expect(teamOrRole(null, null)).toBeNull();
+    expect(teamOrRole(null, "employee", roleName)).toBeNull();
+    expect(teamOrRole("", "manager", roleName)).toBeNull();
+    expect(teamOrRole(null, null, roleName)).toBeNull();
   });
 });

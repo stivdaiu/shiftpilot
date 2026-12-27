@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { io } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { getCurrentEmployee, type CurrentEmployee } from "@/lib/auth";
 import { countPendingApprovals } from "@/lib/leave-server";
 import { getCompanySettings } from "@/lib/company-server";
@@ -22,33 +23,34 @@ type Role = CurrentEmployee["role"];
 const ALL_ROLES: Role[] = ["owner", "hr", "manager", "employee"];
 
 // The pill links under the header. `roles` = who sees each one.
+// The names are in the messages: timeOff.page.links.<key>.
 const LINKS: {
   href: string;
-  label: string;
+  key: "types" | "calendar" | "assistant" | "approvals";
   icon: LucideIcon;
   roles: Role[];
 }[] = [
   {
     href: "/time-off/types",
-    label: "Leave types",
+    key: "types",
     icon: Settings2,
     roles: ["owner", "hr"],
   },
   {
     href: "/time-off/calendar",
-    label: "Team calendar",
+    key: "calendar",
     icon: CalendarDays,
     roles: ALL_ROLES,
   },
   {
     href: "/time-off/assistant",
-    label: "Ask the assistant",
+    key: "assistant",
     icon: Sparkles,
     roles: ALL_ROLES,
   },
   {
     href: "/time-off/approvals",
-    label: "All requests",
+    key: "approvals",
     icon: Inbox,
     roles: ["owner", "hr", "manager"],
   },
@@ -66,6 +68,7 @@ export default async function TimeOffPage({
 }) {
   const me = await getCurrentEmployee();
   if (!me) redirect("/onboarding");
+  const t = await getTranslations("timeOff.page");
 
   await io(); // "today" depends on the current time
   const today = todayIn(me.company.timezone).toISOString().slice(0, 10);
@@ -92,51 +95,51 @@ export default async function TimeOffPage({
 
   const intro =
     me.role === "owner"
-      ? "See who’s off, decide requests, and mark your own days off."
+      ? t("introOwner")
       : hasTeam
-        ? "Your team’s time off, and your own holiday days."
-        : "Check your holiday days and ask for time off. Your manager gets the request right away.";
+        ? t("introTeam")
+        : t("intro");
 
   const links = LINKS.filter((l) => l.roles.includes(me.role));
 
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
       <header>
-        <h1 className="type-display text-3xl">Time off</h1>
+        <h1 className="type-display text-3xl">{t("title")}</h1>
         <p className="mt-2 text-muted">{intro}</p>
       </header>
 
-      <nav aria-label="Time off links" className="mt-6 flex flex-wrap gap-2">
-        {links.map(({ href, label, icon: Icon }) => (
+      <nav aria-label={t("linksLabel")} className="mt-6 flex flex-wrap gap-2">
+        {links.map(({ href, key, icon: Icon }) => (
           <Link
             key={href}
             href={href}
             className="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-medium text-ink hover:border-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
           >
             <Icon className="size-4 text-muted" aria-hidden="true" />
-            {label}
+            {t(`links.${key}`)}
           </Link>
         ))}
       </nav>
 
       {hasTeam && hasMine && (
         <nav
-          aria-label="Time off views"
+          aria-label={t("viewsLabel")}
           className="mt-6 flex gap-1 border-b border-line"
         >
           <Tab href="/time-off?view=team" active={view === "team"}>
-            Team
+            {t("tabTeam")}
             {waiting > 0 && (
               <span
                 className="type-condensed rounded-full bg-amber px-1.5 text-xs font-bold text-on-amber"
-                aria-label={`${waiting} waiting`}
+                aria-label={t("waiting", { count: waiting })}
               >
                 {waiting}
               </span>
             )}
           </Tab>
           <Tab href="/time-off?view=mine" active={view === "mine"}>
-            My time off
+            {t("tabMine")}
           </Tab>
         </nav>
       )}

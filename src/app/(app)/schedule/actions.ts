@@ -3,41 +3,59 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
+import { getTranslations } from "next-intl/server";
+import { errorText } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { flushOutbox } from "@/lib/email/outbox";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getRegularWeek } from "@/lib/schedule-server";
 import type { FormState } from "@/app/(auth)/actions";
+import { dbText } from "@/i18n/server";
+import { nameDefaultShifts } from "@/lib/defaults-server";
 import type { ShiftInput } from "@/lib/schedule";
 
 // The database checks every rule (migrations 0017 + 0018) and answers with a friendly
-// message (code P0001), so we show that text as it is.
-function dbError(
+// message (code P0001), shown in the user's language (dbText). `fallback` is a key of
+// schedule.actions in the messages.
+type Fallback =
+  | "dayFailed"
+  | "regularFailed"
+  | "defaultsFailed"
+  | "typeFailed"
+  | "typeChangeFailed";
+async function dbError(
   error: { code?: string; message: string },
-  fallback: string,
-): FormState {
-  if (error.code === "P0001") return { error: error.message };
-  if (error.code === "42501") return { error: "You can't change this." };
-  return { error: fallback };
+  fallback: Fallback,
+): Promise<FormState> {
+  if (error.code === "P0001") return { error: await dbText(error.message) };
+  const t = await texts();
+  if (error.code === "42501") return { error: t("cantChange") };
+  return { error: t(fallback) };
 }
+
+const texts = () => getTranslations("schedule.actions");
+const invalid = async (issues: { message: string }[]): Promise<FormState> => ({
+  error: await errorText(issues[0].message),
+});
 
 async function requirePlanner() {
   const me = await getCurrentEmployee();
   return me && me.role !== "employee" ? me : null;
 }
-const NOT_PLANNER: FormState = {
-  error: "Only owners, HR and managers plan shifts.",
-};
+const notPlanner = async (): Promise<FormState> => ({
+  error: (await texts())("notPlanner"),
+});
+const notTypeManager = async (): Promise<FormState> => ({
+  error: (await texts())("notTypeManager"),
+});
 
-const time = z
-  .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, "Enter a time like 08:00");
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$|^24:00$/, "time");
 const shiftInput = z.object({
   start: time,
   end: time,
   templateId: z.uuid().nullable(),
 });
-const shiftList = z.array(shiftInput).max(4, "At most 4 shifts on a day");
+const shiftList = z.array(shiftInput).max(4, "shifts4");
 
 // The forms send their shifts as JSON in a hidden field.
 function parseJson(value: FormDataEntryValue | null): unknown {
@@ -57,10 +75,10 @@ const toDb = (s: ShiftInput) => ({
 // ---------- One day ----------
 
 const daySchema = z.object({
-  employeeId: z.uuid("Choose a person"),
-  day: z.iso.date("Choose a day"),
+  employeeId: z.uuid("person"),
+  day: z.iso.date("day"),
   shifts: shiftList,
-  note: z.string().trim().max(200, "Keep the note under 200 characters"),
+  note: z.string().trim().max(200, "note200"),
 });
 
 // Changes ONE day (the regular week stays the same), or puts it back to regular
@@ -69,14 +87,14 @@ export async function saveDay(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  if (!(await requirePlanner())) return NOT_PLANNER;
+  if (!(await requirePlanner())) return notPlanner();
   const parsed = daySchema.safeParse({
     employeeId: formData.get("employeeId"),
     day: formData.get("day"),
     shifts: parseJson(formData.get("shifts")),
     note: formData.get("note") ?? "",
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error.issues);
   const { employeeId, day, shifts, note } = parsed.data;
 
   const supabase = await createClient();
@@ -89,11 +107,11 @@ export async function saveDay(
           day_shifts: shifts.map(toDb),
           day_note: note || null,
         });
-  if (error) return dbError(error, "Couldn't save the day. Please try again.");
+  if (error) return dbError(error, "dayFailed");
   after(flushOutbox);
 
   revalidatePath("/schedule");
-  return { message: "Saved." };
+  return { message: (await texts())("saved") };
 }
 
 // ---------- The regular week ----------
@@ -103,20 +121,21 @@ export async function loadRegularWeek(
   employeeId: string,
   onDay: string,
 ): Promise<{ week?: Record<number, ShiftInput[]>; error?: string }> {
-  if (!(await requirePlanner())) return NOT_PLANNER;
+  if (!(await requirePlanner())) return notPlanner();
+  const t = await texts();
   const id = z.uuid().safeParse(employeeId);
   const day = z.iso.date().safeParse(onDay);
-  if (!id.success || !day.success) return { error: "Person not found." };
+  if (!id.success || !day.success) return { error: t("personNotFound") };
   try {
     return { week: await getRegularWeek(id.data, day.data) };
   } catch {
-    return { error: "Couldn't load the regular week." };
+    return { error: t("loadFailed") };
   }
 }
 
 const weekSchema = z.object({
-  employeeId: z.uuid("Choose a person"),
-  from: z.iso.date("Choose the day the change starts"),
+  employeeId: z.uuid("person"),
+  from: z.iso.date("changeStart"),
   week: z.array(shiftInput.extend({ weekday: z.number().int().min(1).max(7) })),
 });
 
@@ -125,13 +144,13 @@ export async function saveRegularWeek(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  if (!(await requirePlanner())) return NOT_PLANNER;
+  if (!(await requirePlanner())) return notPlanner();
   const parsed = weekSchema.safeParse({
     employeeId: formData.get("employeeId"),
     from: formData.get("from"),
     week: parseJson(formData.get("week")),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error.issues);
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_regular_week", {
@@ -139,34 +158,30 @@ export async function saveRegularWeek(
     from_day: parsed.data.from,
     week: parsed.data.week.map((s) => ({ weekday: s.weekday, ...toDb(s) })),
   });
-  if (error) return dbError(error, "Couldn't save the regular week.");
+  if (error) return dbError(error, "regularFailed");
   after(flushOutbox);
 
   revalidatePath("/schedule");
-  return { message: "Regular week saved." };
+  return { message: (await texts())("regularSaved") };
 }
 
 // ---------- Shift types ----------
 
 export async function createDefaultTemplates(): Promise<FormState> {
-  if (!(await requirePlanner()))
-    return { error: "Only owners, HR and managers manage shift types." };
+  if (!(await requirePlanner())) return notTypeManager();
   const supabase = await createClient();
   const { error } = await supabase.rpc("create_default_templates");
-  if (error) return dbError(error, "Couldn't add the shift types.");
+  if (error) return dbError(error, "defaultsFailed");
+  await nameDefaultShifts();
   revalidatePath("/schedule", "layout");
-  return { message: "Added Morning, Evening and Night." };
+  return { message: (await texts())("defaultsAdded") };
 }
 
 const templateSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "Give the shift a name")
-    .max(40, "Keep the name under 40 characters"),
+  name: z.string().trim().min(1, "shiftName").max(40, "name40"),
   start: time,
   end: time,
-  color: z.enum(["morning", "evening", "night", "other"], "Choose a colour"),
+  color: z.enum(["morning", "evening", "night", "other"], "colour"),
 });
 
 function parseTemplate(formData: FormData) {
@@ -183,9 +198,9 @@ export async function addTemplate(
   formData: FormData,
 ): Promise<FormState> {
   const me = await requirePlanner();
-  if (!me) return { error: "Only owners, HR and managers manage shift types." };
+  if (!me) return notTypeManager();
   const parsed = parseTemplate(formData);
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error.issues);
 
   const supabase = await createClient();
   const { error } = await supabase.from("shift_templates").insert({
@@ -195,10 +210,10 @@ export async function addTemplate(
     end_time: parsed.data.end,
     color: parsed.data.color,
   });
-  if (error) return dbError(error, "Couldn't save the shift type.");
+  if (error) return dbError(error, "typeFailed");
 
   revalidatePath("/schedule", "layout");
-  return { message: `Added ${parsed.data.name}.` };
+  return { message: (await texts())("added", { name: parsed.data.name }) };
 }
 
 // Changing a shift type doesn't change shifts already planned with it.
@@ -206,12 +221,12 @@ export async function updateTemplate(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  if (!(await requirePlanner()))
-    return { error: "Only owners, HR and managers manage shift types." };
+  if (!(await requirePlanner())) return notTypeManager();
+  const t = await texts();
   const id = z.uuid().safeParse(formData.get("id"));
-  if (!id.success) return { error: "Shift type not found." };
+  if (!id.success) return { error: t("typeNotFound") };
   const parsed = parseTemplate(formData);
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) return invalid(parsed.error.issues);
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -224,11 +239,11 @@ export async function updateTemplate(
     })
     .eq("id", id.data)
     .select("id");
-  if (error) return dbError(error, "Couldn't save the shift type.");
-  if (data.length === 0) return { error: "Shift type not found." };
+  if (error) return dbError(error, "typeFailed");
+  if (data.length === 0) return { error: t("typeNotFound") };
 
   revalidatePath("/schedule", "layout");
-  return { message: "Saved." };
+  return { message: t("saved") };
 }
 
 // Archive (hidden when planning) or bring back. Shift types are never deleted.
@@ -236,10 +251,10 @@ export async function setTemplateArchived(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  if (!(await requirePlanner()))
-    return { error: "Only owners, HR and managers manage shift types." };
+  if (!(await requirePlanner())) return notTypeManager();
+  const t = await texts();
   const id = z.uuid().safeParse(formData.get("id"));
-  if (!id.success) return { error: "Shift type not found." };
+  if (!id.success) return { error: t("typeNotFound") };
   const archived = formData.get("archived") === "true";
 
   const supabase = await createClient();
@@ -248,9 +263,9 @@ export async function setTemplateArchived(
     .update({ archived })
     .eq("id", id.data)
     .select("id");
-  if (error) return dbError(error, "Couldn't change the shift type.");
-  if (data.length === 0) return { error: "Shift type not found." };
+  if (error) return dbError(error, "typeChangeFailed");
+  if (data.length === 0) return { error: t("typeNotFound") };
 
   revalidatePath("/schedule", "layout");
-  return { message: archived ? "Archived." : "Back in use." };
+  return { message: archived ? t("archived") : t("backInUse") };
 }

@@ -1,16 +1,22 @@
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getLocale, getTranslations } from "next-intl/server";
 import { LogOut } from "lucide-react";
 import { getCurrentEmployee, type CurrentEmployee } from "@/lib/auth";
 import { getMyCalendarFeed } from "@/lib/calendar-feed";
 import { getMyEmailPrefs } from "@/lib/email/prefs";
 import { emailIsConfigured } from "@/lib/email/send";
 import { getEmployee } from "@/lib/team-server";
-import { COMPANY_WIDE, ROLE_LABELS } from "@/lib/team";
+import { COMPANY_WIDE } from "@/lib/team";
 import { formatDay } from "@/lib/dates";
+import type { Locale } from "@/i18n/locales";
 import { SettingsTabs } from "@/components/settings-tabs";
-import { ProfileForm, PasswordForm } from "@/components/account/account-forms";
+import {
+  LanguageForm,
+  ProfileForm,
+  PasswordForm,
+} from "@/components/account/account-forms";
 import {
   CalendarLink,
   MakeCalendarLink,
@@ -27,40 +33,43 @@ export default async function AccountPage() {
   const profile = await getEmployee(me.id);
   if (!profile) redirect("/onboarding");
   const canManage = me.role === "owner" || me.role === "hr";
+  const locale = await getLocale();
+  const t = await getTranslations("settings.account");
+  const tc = await getTranslations("common");
 
   const details: [string, string][] = [
-    ["Company", me.company.name],
-    ["Role", ROLE_LABELS[profile.role]],
+    [t("work.company"), me.company.name],
+    [t("work.role"), tc(`roles.${profile.role}`)],
     [
-      "Team",
+      t("work.team"),
       profile.teamName ??
         (COMPANY_WIDE.includes(profile.role)
-          ? "Company-wide (all teams)"
-          : "Not in a team"),
+          ? t("work.companyWide")
+          : t("work.noTeam")),
     ],
-    ["Job title", profile.jobTitle ?? "Not set"],
-    ["Hours per week", String(profile.contractHours)],
+    [t("work.jobTitle"), profile.jobTitle ?? t("work.notSet")],
+    [t("work.hours"), profile.contractHours.toLocaleString(locale)],
     [
-      "Holiday days per year",
+      t("work.holidayDays"),
       profile.annualLeaveDays === null
-        ? "Company default"
-        : String(profile.annualLeaveDays),
+        ? t("work.companyDefault")
+        : profile.annualLeaveDays.toLocaleString(locale),
     ],
     [
-      "Start date",
+      t("work.startDate"),
       profile.startDate
-        ? formatDay(new Date(profile.startDate + "T00:00:00Z"), {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })
-        : "Not set",
+        ? formatDay(
+            new Date(profile.startDate + "T00:00:00Z"),
+            { day: "numeric", month: "long", year: "numeric" },
+            locale,
+          )
+        : t("work.notSet"),
     ],
   ];
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-8 lg:px-10 lg:py-12">
-      <h1 className="type-display text-3xl">Settings</h1>
+      <h1 className="type-display text-3xl">{t("title")}</h1>
       <SettingsTabs active="account" showCompany={canManage} />
 
       <section
@@ -68,11 +77,9 @@ export default async function AccountPage() {
         className="mt-8 rounded-xl border border-line bg-surface p-5 sm:p-8"
       >
         <h2 id="profile-heading" className="type-display text-xl">
-          Your details
+          {t("details.heading")}
         </h2>
-        <p className="mt-1 text-sm text-muted">
-          Your name and phone are visible to your managers and HR.
-        </p>
+        <p className="mt-1 text-sm text-muted">{t("details.intro")}</p>
         <div className="mt-6">
           <ProfileForm
             fullName={profile.fullName}
@@ -83,16 +90,27 @@ export default async function AccountPage() {
       </section>
 
       <section
+        aria-labelledby="language-heading"
+        className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
+      >
+        <h2 id="language-heading" className="type-display text-xl">
+          {t("language.heading")}
+        </h2>
+        <p className="mt-1 text-sm text-muted">{t("language.intro")}</p>
+        <div className="mt-6 max-w-xs">
+          <LanguageForm />
+        </div>
+      </section>
+
+      <section
         aria-labelledby="work-heading"
         className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
       >
         <h2 id="work-heading" className="type-display text-xl">
-          Your work
+          {t("work.heading")}
         </h2>
         <p className="mt-1 text-sm text-muted">
-          {canManage
-            ? "You can change these on the Team page."
-            : "Set by HR. If something is wrong, ask them to fix it."}
+          {canManage ? t("work.manage") : t("work.askHr")}
         </p>
         <dl className="mt-5 grid gap-x-8 gap-y-4 sm:grid-cols-2">
           {details.map(([label, value]) => (
@@ -106,11 +124,11 @@ export default async function AccountPage() {
           href="/time-off"
           className="mt-5 inline-block text-sm font-semibold text-ink underline underline-offset-4 hover:text-muted"
         >
-          See your holiday balance
+          {t("work.balance")}
         </Link>
       </section>
 
-      <CalendarSection me={me} />
+      <CalendarSection me={me} locale={locale} />
       <EmailSection me={me} />
 
       <section
@@ -118,7 +136,7 @@ export default async function AccountPage() {
         className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
       >
         <h2 id="password-heading" className="type-display text-xl">
-          Password
+          {t("password.heading")}
         </h2>
         <div className="mt-6">
           <PasswordForm />
@@ -130,19 +148,16 @@ export default async function AccountPage() {
         className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
       >
         <h2 id="sessions-heading" className="type-display text-xl">
-          Signed-in devices
+          {t("sessions.heading")}
         </h2>
-        <p className="mt-1 text-sm text-muted">
-          Lost a phone, or logged in on a shared computer? Log out everywhere,
-          then log in again here.
-        </p>
+        <p className="mt-1 text-sm text-muted">{t("sessions.intro")}</p>
         <form action={signOutEverywhere} className="mt-5">
           <button
             type="submit"
             className={buttonClasses({ variant: "secondary" })}
           >
-            <LogOut className="size-4" aria-hidden="true" /> Log out on all
-            devices
+            <LogOut className="size-4" aria-hidden="true" />{" "}
+            {t("sessions.button")}
           </button>
         </form>
       </section>
@@ -155,6 +170,7 @@ async function EmailSection({ me }: { me: CurrentEmployee }) {
   // undefined = it couldn't be read; the rest of the page still works
   const prefs = await getMyEmailPrefs().catch(() => undefined);
   const canManage = me.role === "owner" || me.role === "hr";
+  const t = await getTranslations("settings.account.email");
 
   return (
     <section
@@ -163,21 +179,17 @@ async function EmailSection({ me }: { me: CurrentEmployee }) {
       className="mt-6 scroll-mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
     >
       <h2 id="email-heading" className="type-display text-xl">
-        Email
+        {t("heading")}
       </h2>
-      <p className="mt-1 text-sm text-muted">
-        You always see everything in the bell. Emails are extra.
-      </p>
+      <p className="mt-1 text-sm text-muted">{t("intro")}</p>
       {canManage && !emailIsConfigured() && (
-        <p className="mt-3 text-sm font-semibold text-ink">
-          Emails aren’t set up yet.
-        </p>
+        <p className="mt-3 text-sm font-semibold text-ink">{t("notSetUp")}</p>
       )}
       <div className="mt-6">
         {prefs ? (
           <EmailPrefsForm initial={prefs} canApprove={me.role !== "employee"} />
         ) : (
-          <FormMessage error="Your email settings can't be loaded right now. Please try again later." />
+          <FormMessage error={t("cantLoad")} />
         )}
       </div>
     </section>
@@ -185,9 +197,16 @@ async function EmailSection({ me }: { me: CurrentEmployee }) {
 }
 
 // A private link that Google, Apple or Outlook Calendar reads by itself.
-async function CalendarSection({ me }: { me: CurrentEmployee }) {
+async function CalendarSection({
+  me,
+  locale,
+}: {
+  me: CurrentEmployee;
+  locale: Locale;
+}) {
+  const t = await getTranslations("settings.account.calendar");
   // undefined = it couldn't be read; the rest of the page still works
-  const feed = await getMyCalendarFeed(me.id).catch(() => undefined);
+  const feed = await getMyCalendarFeed(me.id, locale).catch(() => undefined);
 
   // The address of this site, so the link works locally and online.
   const h = await headers();
@@ -200,15 +219,12 @@ async function CalendarSection({ me }: { me: CurrentEmployee }) {
       className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
     >
       <h2 id="calendar-heading" className="type-display text-xl">
-        Add to my calendar
+        {t("heading")}
       </h2>
-      <p className="mt-1 text-sm text-muted">
-        See your shifts, time off and public holidays in Google, Apple or
-        Outlook Calendar. It updates by itself.
-      </p>
+      <p className="mt-1 text-sm text-muted">{t("intro")}</p>
       <div className="mt-6">
         {feed === undefined ? (
-          <FormMessage error="Your calendar link can't be loaded right now. Please try again later." />
+          <FormMessage error={t("cantLoad")} />
         ) : feed === null ? (
           <MakeCalendarLink />
         ) : (
@@ -220,8 +236,8 @@ async function CalendarSection({ me }: { me: CurrentEmployee }) {
               me.role === "employee"
                 ? null
                 : me.role === "manager"
-                  ? "Also show my team's shifts"
-                  : "Also show every team's shifts"
+                  ? t("teamManager")
+                  : t("teamAll")
             }
             lastUsed={feed.lastUsed}
           />

@@ -25,16 +25,21 @@ const HEADER_ALIASES: Record<ImportField, string[]> = {
     "employee name",
     "emri",
     "emri i plotë",
+    "nome",
+    "nome e cognome",
   ],
-  email: ["email", "e-mail", "email address"],
-  role: ["role", "roli"],
-  teamName: ["team", "department", "location", "ekipi"],
+  email: ["email", "e-mail", "email address", "posta elettronica"],
+  role: ["role", "roli", "ruolo"],
+  teamName: ["team", "department", "location", "ekipi", "reparto"],
   contractHours: [
     "hours per week",
     "hours",
     "weekly hours",
     "contract hours",
     "orë në javë",
+    "orë",
+    "ore settimanali",
+    "ore",
   ],
   annualLeaveDays: [
     "holiday days",
@@ -42,10 +47,13 @@ const HEADER_ALIASES: Record<ImportField, string[]> = {
     "leave days",
     "annual leave",
     "pushime",
+    "ditë pushimi",
+    "giorni di ferie",
+    "ferie",
   ],
-  phone: ["phone", "phone number", "mobile", "telefon"],
-  jobTitle: ["job title", "position", "title", "pozicioni"],
-  startDate: ["start date", "started", "data e fillimit"],
+  phone: ["phone", "phone number", "mobile", "telefon", "telefoni", "telefono"],
+  jobTitle: ["job title", "position", "title", "pozicioni", "mansione"],
+  startDate: ["start date", "started", "data e fillimit", "data di inizio"],
 };
 
 export const TEMPLATE_HEADERS = [
@@ -77,25 +85,29 @@ function cellToText(cell: unknown): string {
   return String(cell).trim();
 }
 
-// Roles can be written as "Manager", "manager", "HR", etc.
+// Roles can be written as "Manager", "manager", "HR", etc. (also in Albanian and Italian).
 function normaliseRole(value: string) {
   const v = value.toLowerCase();
-  if (v === "" || v === "employee" || v === "staff") return "employee";
-  if (v === "manager") return "manager";
-  if (v === "hr" || v === "human resources") return "hr";
+  if (
+    ["", "employee", "staff", "punonjës", "punonjes", "dipendente"].includes(v)
+  )
+    return "employee";
+  if (["manager", "menaxher", "responsabile"].includes(v)) return "manager";
+  if (["hr", "human resources", "bnj", "burime njerëzore"].includes(v))
+    return "hr";
   return value; // unknown: the validation will report it
 }
 
 export function rowsToRecords(rows: unknown[][]): {
   records: ImportRecord[];
-  missing: string[];
+  missing: ("fullName" | "email")[]; // columns the file needs but doesn't have
 } {
   const [header = [], ...body] = rows;
   const fields = header.map(fieldFor);
 
-  const missing: string[] = [];
-  if (!fields.includes("fullName")) missing.push("Full name");
-  if (!fields.includes("email")) missing.push("Email");
+  const missing: ("fullName" | "email")[] = [];
+  if (!fields.includes("fullName")) missing.push("fullName");
+  if (!fields.includes("email")) missing.push("email");
 
   const records = body
     .map((row) => {

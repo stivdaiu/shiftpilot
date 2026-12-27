@@ -8,6 +8,9 @@ import {
   Clock3,
   Users,
 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { getLocale, getTranslations } from "next-intl/server";
+import type { Locale } from "@/i18n/locales";
 import { getCurrentEmployee, type CurrentEmployee } from "@/lib/auth";
 import { getEmployee, listEmployees, listTeams } from "@/lib/team-server";
 import { listHolidaysBetween } from "@/lib/leave-server";
@@ -20,13 +23,13 @@ import {
 import {
   addDays,
   COLOR_CLASSES,
-  COLOR_LABELS,
   formatHours,
   formatShift,
   isDate,
   mondayOf,
   NO_TEAM,
   relativeDay,
+  SHIFT_COLORS,
   weekDays,
   weekLabel,
   type ScheduleDay,
@@ -80,6 +83,7 @@ async function PlannerSchedule({
   team?: string;
 }) {
   const companyWide = me.role === "owner" || me.role === "hr";
+  const t = await getTranslations("schedule.page");
   const [employees, teams] = await Promise.all([
     listEmployees(),
     companyWide ? listTeams() : Promise.resolve([]),
@@ -96,11 +100,11 @@ async function PlannerSchedule({
     ? [
         ...teams.map((t) => ({ key: t.id, label: t.name })),
         ...(plannable.some((e) => e.teamId === null)
-          ? [{ key: NO_TEAM, label: "Not in a team" }]
+          ? [{ key: NO_TEAM, label: t("noTeam") }]
           : []),
       ]
     : self?.teamId
-      ? [{ key: self.teamId, label: self.teamName ?? "Your team" }]
+      ? [{ key: self.teamId, label: self.teamName ?? t("yourTeam") }]
       : [];
   const selected =
     options.find((o) => o.key === teamParam) ?? options[0] ?? null;
@@ -113,12 +117,10 @@ async function PlannerSchedule({
       <Shell>
         <Header />
         <section className="mt-8 rounded-xl border border-line bg-surface p-6">
-          <h2 className="font-semibold text-ink">No one to schedule yet</h2>
-          <p className="mt-1 text-sm text-muted">
-            Add your managers and staff first. Owner and HR aren’t scheduled.
-          </p>
+          <h2 className="font-semibold text-ink">{t("nobodyTitle")}</h2>
+          <p className="mt-1 text-sm text-muted">{t("nobodyText")}</p>
           <Link href="/team" className={buttonClasses({ className: "mt-4" })}>
-            <Users className="size-4" aria-hidden="true" /> Go to Team
+            <Users className="size-4" aria-hidden="true" /> {t("goToTeam")}
           </Link>
         </section>
       </Shell>
@@ -140,8 +142,8 @@ async function PlannerSchedule({
       <Header
         intro={
           companyWide
-            ? "Each person has a regular week that repeats. Change one day, or the regular week from a date. People see changes right away."
-            : `${selected.label}: each person has a regular week that repeats. Change one day, or the regular week from a date.`
+            ? t("introCompany")
+            : t("introTeam", { team: selected.label })
         }
         action={
           <div className="flex flex-wrap gap-2">
@@ -150,14 +152,14 @@ async function PlannerSchedule({
               href="/schedule/templates"
               className={buttonClasses({ variant: "secondary" })}
             >
-              <Clock3 className="size-4" aria-hidden="true" /> Templates
+              <Clock3 className="size-4" aria-hidden="true" /> {t("templates")}
             </Link>
           </div>
         }
       />
 
       {companyWide && options.length > 1 && (
-        <nav aria-label="Choose a team" className="mt-6 flex flex-wrap gap-2">
+        <nav aria-label={t("chooseTeam")} className="mt-6 flex flex-wrap gap-2">
           {options.map((o) => (
             <Link
               key={o.key}
@@ -182,19 +184,18 @@ async function PlannerSchedule({
 
       {templates.length === 0 && (
         <section className="mt-6 rounded-xl border border-amber/50 bg-amber/10 p-5">
-          <h2 className="font-semibold text-ink">
-            Start with three common shifts
-          </h2>
+          <h2 className="font-semibold text-ink">{t("startTitle")}</h2>
           <p className="mt-1 text-sm text-text">
-            Morning 08:00–16:00, Evening 16:00–24:00 and Night 00:00–08:00. You
-            can change them later, or{" "}
-            <Link
-              href="/schedule/templates"
-              className="font-medium text-ink underline underline-offset-2"
-            >
-              make your own
-            </Link>
-            .
+            {t.rich("startText", {
+              link: (chunks) => (
+                <Link
+                  href="/schedule/templates"
+                  className="font-medium text-ink underline underline-offset-2"
+                >
+                  {chunks}
+                </Link>
+              ),
+            })}
           </p>
           <div className="mt-4">
             <DefaultTemplatesButton />
@@ -204,10 +205,10 @@ async function PlannerSchedule({
 
       {people.length === 0 ? (
         <p className="mt-6 rounded-xl border border-line bg-surface px-5 py-6 text-sm text-muted">
-          No one in {selected.label} to schedule.{" "}
+          {t("nobodyIn", { team: selected.label })}{" "}
           {companyWide && (
             <Link href="/team" className="font-medium text-ink underline">
-              Add people to the team
+              {t("addPeople")}
             </Link>
           )}
         </p>
@@ -241,7 +242,11 @@ async function EmployeeSchedule({
   start: string;
 }) {
   const days = weekDays(start);
-  const self = await getEmployee(me.id);
+  const [self, t, locale] = await Promise.all([
+    getEmployee(me.id),
+    getTranslations("schedule.page"),
+    getLocale(),
+  ]);
   const team = self?.teamId ?? null;
 
   const [upcoming, teamWeek, holidays, swaps] = await Promise.all([
@@ -265,17 +270,22 @@ async function EmployeeSchedule({
 
   return (
     <Shell>
-      <Header
-        intro="Your shifts, and who works with you this week."
-        action={<SwapsLink swaps={swaps} />}
-      />
+      <Header intro={t("introEmployee")} action={<SwapsLink swaps={swaps} />} />
 
-      <MyShifts days={upcoming} today={today} meId={me.id} swaps={marks} />
+      <MyShifts
+        days={upcoming}
+        today={today}
+        meId={me.id}
+        swaps={marks}
+        locale={locale}
+      />
 
       <section aria-labelledby="team-week" className="mt-10">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="team-week" className="font-semibold text-ink">
-            {self?.teamName ? `${self.teamName} this week` : "Your week"}
+            {self?.teamName
+              ? t("teamThisWeek", { team: self.teamName })
+              : t("yourWeek")}
           </h2>
           <WeekNav start={start} today={today} href={href} />
         </div>
@@ -296,17 +306,20 @@ async function EmployeeSchedule({
 }
 
 // The next 14 days of the person's own shifts, by day.
-function MyShifts({
+async function MyShifts({
   days,
   today,
   meId,
   swaps,
+  locale,
 }: {
   days: Record<string, ScheduleDay>;
   today: string;
   meId: string;
   swaps: SwapMark[];
+  locale: Locale;
 }) {
+  const t = await getTranslations("schedule.page");
   const entries = Object.entries(days).sort(([a], [b]) => a.localeCompare(b));
   const total = entries.reduce(
     (h, [, d]) => h + d.shifts.reduce((x, s) => x + s.hours, 0),
@@ -321,16 +334,16 @@ function MyShifts({
     >
       <div className="flex items-baseline justify-between gap-3 border-b border-line px-5 py-4">
         <h2 id="my-shifts" className="font-semibold text-ink">
-          My shifts
+          {t("myShifts")}
         </h2>
         <span className="type-condensed text-sm font-semibold text-muted">
-          Next 14 days{anyShift && ` · ${formatHours(total)}`}
+          {anyShift
+            ? t("next14Hours", { hours: formatHours(total, locale) })
+            : t("next14")}
         </span>
       </div>
       {!anyShift ? (
-        <p className="px-5 py-6 text-sm text-muted">
-          No shifts planned for you yet.
-        </p>
+        <p className="px-5 py-6 text-sm text-muted">{t("noShifts")}</p>
       ) : (
         <ul className="divide-y divide-line">
           {entries.map(([day, d]) => {
@@ -349,7 +362,7 @@ function MyShifts({
                     soon ? "text-ink" : "text-muted",
                   )}
                 >
-                  {relativeDay(day, today)}
+                  {relativeDay(day, today, locale)}
                 </span>
                 <div className="flex flex-1 flex-col gap-1.5">
                   {d.timeOff && (
@@ -357,11 +370,11 @@ function MyShifts({
                   )}
                   {d.holiday && (
                     <span className="text-sm text-muted">
-                      {d.holiday} · public holiday
+                      {t("holiday", { name: d.holiday })}
                     </span>
                   )}
                   {d.dayOff && (
-                    <span className="text-sm text-muted">Day off</span>
+                    <span className="text-sm text-muted">{t("dayOff")}</span>
                   )}
                   {d.shifts.map((s, i) => {
                     const swap = swapOn(swaps, meId, day, s.start);
@@ -382,7 +395,7 @@ function MyShifts({
                           </span>
                         )}
                         <span className="text-sm text-muted">
-                          {formatHours(s.hours)}
+                          {formatHours(s.hours, locale)}
                         </span>
                         <span className="flex-1" />
                         {swap.active && <SwapLabel />}
@@ -425,10 +438,11 @@ function Header({
   intro?: string;
   action?: React.ReactNode;
 }) {
+  const t = useTranslations("schedule.page");
   return (
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="type-display text-3xl">Schedule</h1>
+        <h1 className="type-display text-3xl">{t("title")}</h1>
         {intro && <p className="mt-2 max-w-2xl text-muted">{intro}</p>}
       </div>
       {action}
@@ -438,6 +452,7 @@ function Header({
 
 // "Swaps", with how many wait for this person's answer or decision.
 function SwapsLink({ swaps }: { swaps: Swap[] }) {
+  const t = useTranslations("schedule.page");
   const waiting = swaps.filter(
     (s) => s.can === "answer" || s.can === "decide",
   ).length;
@@ -446,11 +461,11 @@ function SwapsLink({ swaps }: { swaps: Swap[] }) {
       href="/schedule/swaps"
       className={buttonClasses({ variant: "secondary" })}
     >
-      <ArrowLeftRight className="size-4" aria-hidden="true" /> Swaps
+      <ArrowLeftRight className="size-4" aria-hidden="true" /> {t("swaps")}
       {waiting > 0 && (
         <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber px-1.5 text-xs font-bold text-on-amber">
           {waiting}
-          <span className="sr-only"> waiting for you</span>
+          <span className="sr-only"> {t("waitingForYou")}</span>
         </span>
       )}
     </Link>
@@ -466,22 +481,24 @@ function WeekNav({
   today: string;
   href: (week: string) => string;
 }) {
+  const t = useTranslations("schedule.page");
+  const locale = useLocale();
   return (
-    <nav aria-label="Choose week" className="flex items-center gap-2">
+    <nav aria-label={t("chooseWeek")} className="flex items-center gap-2">
       <Link
         href={href(addDays(start, -7))}
         className={buttonClasses({ variant: "secondary", size: "sm" })}
-        aria-label="Previous week"
+        aria-label={t("prevWeek")}
       >
         <ChevronLeft className="size-4" aria-hidden="true" />
       </Link>
       <h2 className="type-condensed min-w-44 text-center text-xl font-semibold text-ink">
-        {weekLabel(start)}
+        {weekLabel(start, locale)}
       </h2>
       <Link
         href={href(addDays(start, 7))}
         className={buttonClasses({ variant: "secondary", size: "sm" })}
-        aria-label="Next week"
+        aria-label={t("nextWeek")}
       >
         <ChevronRight className="size-4" aria-hidden="true" />
       </Link>
@@ -490,19 +507,18 @@ function WeekNav({
           href={href(mondayOf(today))}
           className="ml-1 text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
         >
-          This week
+          {t("thisWeek")}
         </Link>
       )}
     </nav>
   );
 }
 
-const COLORS = ["morning", "evening", "night", "other"] as const;
-
 function Legend() {
+  const t = useTranslations("schedule");
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
-      {COLORS.map((c) => (
+      {SHIFT_COLORS.map((c) => (
         <span key={c} className="flex items-center gap-2">
           <span
             className={cn(
@@ -511,26 +527,26 @@ function Legend() {
             )}
             aria-hidden="true"
           />
-          {COLOR_LABELS[c]}
+          {t(`colors.${c}`)}
         </span>
       ))}
       <span className="flex items-center gap-2">
         <span className="size-1.5 rounded-full bg-amber" aria-hidden="true" />
-        Changed day
+        {t("page.changedDay")}
       </span>
       <span className="flex items-center gap-2">
         <span
           className="inline-block h-3 w-5 rounded-sm bg-canvas ring-1 ring-inset ring-line"
           aria-hidden="true"
         />
-        Time off
+        {t("page.timeOff")}
       </span>
       <span className="flex items-center gap-2">
         <span
           className="inline-block h-3 w-5 rounded-sm bg-amber/15"
           aria-hidden="true"
         />
-        Public holiday
+        {t("page.publicHoliday")}
       </span>
     </div>
   );

@@ -1,9 +1,11 @@
 import "server-only";
+import { getTranslations } from "next-intl/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { aiIsConfigured, chatModel } from "@/lib/ai/model";
 import { askAiForDecision, type DecisionFacts } from "@/lib/ai/leave-decision";
 
-// ShiftPilot AI deciding a time-off request, right after it is sent.
+// ShiftPilot AI deciding a time-off request, right after it is sent. It runs while the
+// employee sends it, so the reason is in the employee's language.
 //
 //   1. The DATABASE works out the facts and checks the company rules.
 //   2. Outside what the AI may decide (AI off, too many days, sick leave, the owner)
@@ -31,6 +33,7 @@ export async function decideWithAi(
   if (error || !data) return null;
   const facts = data as DecisionFacts;
   if (!facts.company_rules.ai_enabled) return null; // HR hasn't turned it on
+  const t = await getTranslations("ai");
 
   const record = async (
     decision: "approve" | "reject" | "escalate",
@@ -55,43 +58,41 @@ export async function decideWithAi(
   // Step 2: outside the AI's scope -> straight to a person, no AI call.
   if (!facts.checks.in_ai_scope) {
     const why = !facts.company_rules.ai_may_decide_this_type
-      ? `${facts.request.leave_type} is always decided by a person.`
+      ? t("decide.typeByPerson", { type: facts.request.leave_type })
       : facts.request.working_days > facts.company_rules.max_days_ai_can_decide
-        ? `Requests longer than ${facts.company_rules.max_days_ai_can_decide} days are decided by a person.`
-        : "This request is decided by a person.";
+        ? t("decide.tooLong", {
+            max: facts.company_rules.max_days_ai_can_decide,
+          })
+        : t("decide.byPerson");
     return record("escalate", why, "rules");
   }
 
   if (!aiIsConfigured())
-    return record(
-      "escalate",
-      "The AI isn't available, so a person will decide.",
-      "rules",
-    );
+    return record("escalate", t("decide.unavailable"), "rules");
 
   // Step 3: ask the AI. If it fails or is slow, a person decides.
   try {
-    const decision = await askAiForDecision(chatModel(), facts);
+    const decision = await askAiForDecision(
+      chatModel(),
+      facts,
+      t("languageName"),
+    );
     return record(
       decision.decision,
       decision.reason,
       process.env.AI_MODEL ?? "default",
     );
   } catch {
-    return record(
-      "escalate",
-      "The AI couldn't decide, so a person will check.",
-      "rules",
-    );
+    return record("escalate", t("decide.failed"), "rules");
   }
 }
 
 // The sentence the employee sees after sending a request.
-export function outcomeMessage(outcome: AiOutcome | null) {
-  if (outcome?.status === "approved")
-    return `Approved by ShiftPilot AI. ${outcome.reason ?? ""}`.trim();
-  if (outcome?.status === "rejected") {
-    return `Not approved by ShiftPilot AI: ${outcome.reason ?? ""} You can ask a person to review it under My requests.`.trim();
-  }
-  return "Request sent. Your manager will see it now.";
+// In the user's language (the AI's own reason is added as it wrote it).
+export async function outcomeMessage(outcome: AiOutcome | null) {
+  const t = await getTranslations("timeOff.outcome");
+  const reason = outcome?.reason ?? "";
+  if (outcome?.status === "approved") return t("approved", { reason }).trim();
+  if (outcome?.status === "rejected") return t("rejected", { reason }).trim();
+  return t("sent");
 }

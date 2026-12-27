@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
 import { FileText, Search, Trash2, Upload } from "lucide-react";
 import type { FormState } from "@/app/(auth)/actions";
 import { Field } from "@/components/field";
@@ -17,6 +18,7 @@ import {
 type UploadState = FormState & { done?: number };
 
 export function UploadHandbookForm() {
+  const t = useTranslations("settings.handbook.add");
   // `done` changes after a successful upload, which empties the form.
   const [state, action] = useActionState<UploadState, FormData>(
     async (prev, formData) => {
@@ -30,26 +32,23 @@ export function UploadHandbookForm() {
     <form action={action} className="flex flex-col gap-4">
       <UploadFields key={state.done ?? 0} />
       <FormMessage error={state.error} message={state.message} />
-      <SubmitButton pendingText="Reading and indexing… (up to a minute)">
-        Upload and index
-      </SubmitButton>
+      <SubmitButton pendingText={t("pending")}>{t("submit")}</SubmitButton>
     </form>
   );
 }
 
 // The file picker and title. A new `key` after each upload gives a fresh, empty start.
 function UploadFields() {
+  const t = useTranslations("settings.handbook.add");
   const [fileName, setFileName] = useState<string | null>(null);
   return (
     <div className="flex flex-col gap-4">
       <label className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-line bg-canvas px-6 py-8 text-center transition hover:border-ink focus-within:border-ink">
         <Upload className="size-6 text-muted" aria-hidden="true" />
         <span className="font-semibold text-ink">
-          {fileName ?? "Choose the handbook file"}
+          {fileName ?? t("choose")}
         </span>
-        <span className="text-sm text-muted">
-          PDF, Word (.docx), .txt or .md, up to 4 MB
-        </span>
+        <span className="text-sm text-muted">{t("types")}</span>
         <input
           type="file"
           name="file"
@@ -60,11 +59,11 @@ function UploadFields() {
         />
       </label>
       <Field
-        label="Title"
+        label={t("title")}
         name="title"
         maxLength={120}
-        placeholder="e.g. Staff handbook 2027"
-        hint="Optional. We use the file name if you leave it empty."
+        placeholder={t("titlePlaceholder")}
+        hint={t("titleHint")}
       />
     </div>
   );
@@ -77,6 +76,7 @@ export function DeleteHandbookButton({
   id: string;
   title: string;
 }) {
+  const t = useTranslations("settings.handbook");
   const [state, action, pending] = useActionState<FormState, FormData>(
     deleteHandbook,
     {},
@@ -92,7 +92,7 @@ export function DeleteHandbookButton({
       <button
         type="submit"
         disabled={pending}
-        aria-label={`Remove ${title}`}
+        aria-label={t("remove", { title })}
         className="rounded-md p-2 text-muted hover:bg-danger/10 hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50 disabled:opacity-50"
       >
         <Trash2 className="size-4" aria-hidden="true" />
@@ -103,6 +103,7 @@ export function DeleteHandbookButton({
 
 // Type a question and see which sections the assistant would read to answer it.
 export function TestSearchForm({ examples }: { examples: string[] }) {
+  const t = useTranslations("settings.handbook.test");
   const [state, action, pending] = useActionState<SearchState, FormData>(
     testHandbookSearch,
     {},
@@ -113,7 +114,7 @@ export function TestSearchForm({ examples }: { examples: string[] }) {
     <div className="flex flex-col gap-4">
       <form action={action} className="flex gap-2">
         <label htmlFor="test-question" className="sr-only">
-          Question
+          {t("question")}
         </label>
         <input
           id="test-question"
@@ -121,12 +122,12 @@ export function TestSearchForm({ examples }: { examples: string[] }) {
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           maxLength={300}
-          placeholder="e.g. Do I need a doctor's note when I'm sick?"
+          placeholder={t("placeholder")}
           className="h-11 min-w-0 flex-1 rounded-lg border border-line bg-canvas px-3 text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
         />
         <Button type="submit" disabled={pending || question.trim().length < 3}>
           <Search className="size-4" aria-hidden="true" />
-          {pending ? "Searching…" : "Search"}
+          {pending ? t("searching") : t("search")}
         </Button>
       </form>
       <div className="flex flex-wrap gap-2">
@@ -150,9 +151,7 @@ export function TestSearchForm({ examples }: { examples: string[] }) {
       {state.hits && (
         <div aria-live="polite">
           {state.hits.length === 0 ? (
-            <p className="text-sm text-muted">
-              Nothing found. Upload a handbook first.
-            </p>
+            <p className="text-sm text-muted">{t("nothing")}</p>
           ) : (
             <ol className="flex flex-col gap-3">
               {state.hits.map((h, i) => (
@@ -165,7 +164,7 @@ export function TestSearchForm({ examples }: { examples: string[] }) {
                       {i + 1}
                     </span>
                     <span className="font-semibold text-ink">
-                      {h.section ?? "No heading"}
+                      {h.section ?? t("noHeading")}
                     </span>
                     <span className="flex items-center gap-1 truncate text-muted">
                       <FileText

@@ -1,9 +1,14 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { timeAgo } from "@/lib/dates";
+import { notificationText } from "@/lib/db-text";
+import { dbTranslator } from "@/i18n/server";
+import type { Locale } from "@/i18n/locales";
 
 // The bell's notifications (Step 14). The database creates them (trigger on leave_requests);
 // here we only read them and mark them as read. RLS returns only the user's own.
+// Their texts are written in English by the database; notificationText() gives them in
+// the user's language.
 
 export type NotificationKind =
   | "request_approved"
@@ -39,7 +44,12 @@ export const PAGE_SIZE = 20;
 export async function listNotifications({
   before,
   limit = PAGE_SIZE,
-}: { before?: string; limit?: number } = {}): Promise<{
+  locale,
+}: {
+  before?: string;
+  limit?: number;
+  locale: Locale;
+}): Promise<{
   items: NotificationItem[];
   hasMore: boolean;
 }> {
@@ -54,14 +64,14 @@ export async function listNotifications({
   const { data, error } = await query;
   if (error) throw new Error(error.message);
   const now = Date.now();
+  const t = await dbTranslator();
   const items = data.slice(0, limit).map((n) => ({
     id: n.id,
     kind: n.kind as NotificationKind,
-    title: n.title,
-    body: n.body,
+    ...notificationText(n.title, n.body, t, locale, new Date(n.created_at)),
     link: n.link,
     read: n.read_at !== null,
-    ago: timeAgo(n.created_at, now),
+    ago: timeAgo(n.created_at, now, "short", locale),
     createdAt: n.created_at,
   }));
   return { items, hasMore: data.length > limit };

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
@@ -9,6 +10,7 @@ import { answerSwap, cancelSwap, decideSwap } from "./actions";
 // The buttons on a swap row. After a change the page reloads its lists by itself.
 
 export function AnswerForm({ id }: { id: string }) {
+  const t = useTranslations("swaps.forms");
   const [state, action, pending] = useActionState<FormState, FormData>(
     answerSwap,
     {},
@@ -24,7 +26,7 @@ export function AnswerForm({ id }: { id: string }) {
           disabled={pending}
           className="flex-1 sm:flex-none"
         >
-          Accept
+          {t("accept")}
         </Button>
         <Button
           type="submit"
@@ -34,7 +36,7 @@ export function AnswerForm({ id }: { id: string }) {
           disabled={pending}
           className="flex-1 sm:flex-none"
         >
-          Decline
+          {t("decline")}
         </Button>
       </div>
       <FormMessage error={state.error} message={state.message} />
@@ -43,6 +45,8 @@ export function AnswerForm({ id }: { id: string }) {
 }
 
 export function DecideForm({ id }: { id: string }) {
+  const t = useTranslations("swaps.forms");
+  const tc = useTranslations("common");
   const [reason, setReason] = useState(""); // kept when the database says no
   const [state, action, pending] = useActionState<FormState, FormData>(
     decideSwap,
@@ -54,15 +58,15 @@ export function DecideForm({ id }: { id: string }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <label className="flex flex-1 flex-col gap-1.5">
           <span className="text-sm font-semibold text-ink">
-            Reason if you reject{" "}
-            <span className="font-normal text-muted">(optional)</span>
+            {t("reason")}{" "}
+            <span className="font-normal text-muted">{tc("optional")}</span>
           </span>
           <input
             name="reason"
             maxLength={300}
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. We need you both that evening"
+            placeholder={t("reasonPlaceholder")}
             className="h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
           />
         </label>
@@ -75,7 +79,7 @@ export function DecideForm({ id }: { id: string }) {
             disabled={pending}
             className="flex-1 sm:flex-none"
           >
-            Reject
+            {t("reject")}
           </Button>
           <Button
             type="submit"
@@ -84,7 +88,7 @@ export function DecideForm({ id }: { id: string }) {
             disabled={pending}
             className="flex-1 sm:flex-none"
           >
-            Approve
+            {t("approve")}
           </Button>
         </div>
       </div>
@@ -94,6 +98,7 @@ export function DecideForm({ id }: { id: string }) {
 }
 
 export function CancelSwapForm({ id }: { id: string }) {
+  const tc = useTranslations("common");
   const [state, action, pending] = useActionState<FormState, FormData>(
     cancelSwap,
     {},
@@ -102,7 +107,7 @@ export function CancelSwapForm({ id }: { id: string }) {
     <form action={action} className="flex flex-col items-start gap-3">
       <input type="hidden" name="id" value={id} />
       <Button type="submit" size="sm" variant="secondary" disabled={pending}>
-        {pending ? "Cancelling…" : "Cancel"}
+        {pending ? tc("cancelling") : tc("cancel")}
       </Button>
       <FormMessage error={state.error} />
     </form>

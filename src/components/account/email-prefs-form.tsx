@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
 import { Button } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
@@ -8,12 +9,7 @@ import type { EmailPrefs } from "@/lib/email/prefs";
 import { cn } from "@/lib/utils";
 import { saveEmailPrefs } from "@/app/(app)/settings/email-actions";
 
-const KINDS = [
-  { key: "timeOff", label: "Time off decisions" },
-  { key: "approvals", label: "Requests waiting for me" },
-  { key: "swaps", label: "Shift swaps" },
-  { key: "schedule", label: "Schedule changes" },
-] as const;
+const KINDS = ["timeOff", "approvals", "swaps", "schedule"] as const;
 
 export function EmailPrefsForm({
   initial,
@@ -22,6 +18,8 @@ export function EmailPrefsForm({
   initial: EmailPrefs;
   canApprove: boolean; // employees never get requests to decide
 }) {
+  const t = useTranslations("settings.account.email");
+  const tc = useTranslations("common");
   const [prefs, setPrefs] = useState(initial);
   const [state, action, pending] = useActionState<FormState, FormData>(
     saveEmailPrefs,
@@ -66,30 +64,30 @@ export function EmailPrefsForm({
             )}
           />
         </span>
-        <span className="font-semibold text-ink">Send me emails</span>
+        <span className="font-semibold text-ink">{t("enabled")}</span>
       </label>
 
       <fieldset
         disabled={!prefs.enabled}
         className="flex flex-col gap-3 disabled:opacity-50"
       >
-        <legend className="sr-only">Which emails</legend>
-        {KINDS.filter((k) => k.key !== "approvals" || canApprove).map((k) => (
-          <label key={k.key} className="flex items-center gap-3 text-ink">
+        <legend className="sr-only">{t("which")}</legend>
+        {KINDS.filter((k) => k !== "approvals" || canApprove).map((k) => (
+          <label key={k} className="flex items-center gap-3 text-ink">
             <input
               type="checkbox"
-              checked={prefs[k.key]}
-              onChange={(e) => set(k.key, e.target.checked)}
+              checked={prefs[k]}
+              onChange={(e) => set(k, e.target.checked)}
               className="size-4 shrink-0 accent-ink"
             />
-            {k.label}
+            {t(`kinds.${k}`)}
           </label>
         ))}
       </fieldset>
 
       <FormMessage error={state.error} message={state.message} />
       <Button type="submit" disabled={pending}>
-        {pending ? "Saving…" : "Save"}
+        {pending ? tc("saving") : tc("save")}
       </Button>
     </form>
   );

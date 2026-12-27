@@ -7,12 +7,14 @@ import {
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
+import { getLocale, getTranslations } from "next-intl/server";
+import { intlLocale } from "@/i18n/locales";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
 import { getTeamCalendar, listHolidaysBetween } from "@/lib/leave-server";
 import { isoWeekday, monthFrom, type CalendarPerson } from "@/lib/calendar";
 import { formatRange } from "@/lib/leave";
-import { COMPANY_WIDE, ROLE_LABELS } from "@/lib/team";
+import { COMPANY_WIDE } from "@/lib/team";
 import { todayIn } from "@/lib/dates";
 import { buttonClasses } from "@/components/button";
 import { cn } from "@/lib/utils";
@@ -26,7 +28,12 @@ export default async function CalendarPage({ searchParams }: Props) {
   await io(); // "today" depends on the current time
   const today = todayIn(me.company.timezone).toISOString().slice(0, 10);
   const { month: monthParam } = await searchParams;
-  const month = monthFrom(monthParam, today);
+  const [t, tc, locale] = await Promise.all([
+    getTranslations("timeOff.calendar"),
+    getTranslations("common"),
+    getLocale(),
+  ]);
+  const month = monthFrom(monthParam, today, locale);
 
   const [people, holidays, settings] = await Promise.all([
     getTeamCalendar(month.first, month.last),
@@ -50,10 +57,23 @@ export default async function CalendarPage({ searchParams }: Props) {
     else noTeam.push(p);
   }
   const groups: [string, CalendarPerson[]][] = [
-    ["Management", management],
+    [t("management"), management],
     ...byTeam.entries(),
-    [byTeam.size === 0 ? "Everyone" : "Not in a team", noTeam],
+    [byTeam.size === 0 ? t("everyone") : t("noTeam"), noTeam],
   ].filter(([, members]) => members.length > 0) as [string, CalendarPerson[]][];
+
+  // "Elira: Annual leave, 12–16 Aug (waiting)", for a person's day.
+  function dayLabel(person: CalendarPerson, day: string) {
+    const leave = person.leaves.find(
+      (l) => l.startDate <= day && l.endDate >= day,
+    );
+    if (!leave) return undefined;
+    return t(leave.status === "pending" ? "cellWaiting" : "cell", {
+      name: person.name,
+      type: leave.type ?? t("off"),
+      range: formatRange(leave.startDate, leave.endDate, false, locale),
+    });
+  }
 
   // How many people are off on each day (for the bottom row).
   const offCount = (day: string) =>
@@ -70,16 +90,16 @@ export default async function CalendarPage({ searchParams }: Props) {
         href="/time-off"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
       >
-        <ArrowLeft className="size-4" aria-hidden="true" /> Time off
+        <ArrowLeft className="size-4" aria-hidden="true" /> {tc("back.timeOff")}
       </Link>
 
       <header className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="type-display text-3xl">Team calendar</h1>
+          <h1 className="type-display text-3xl">{t("title")}</h1>
           <p className="mt-2 text-muted">
             {me.role === "owner" || me.role === "hr"
-              ? "Everyone in the company who is off, by team."
-              : "Who in your team is off."}
+              ? t("introCompany")
+              : t("introTeam")}
           </p>
         </div>
         {canManage && (
@@ -87,17 +107,20 @@ export default async function CalendarPage({ searchParams }: Props) {
             href="/time-off/holidays"
             className={buttonClasses({ variant: "secondary" })}
           >
-            <CalendarCog className="size-4" aria-hidden="true" /> Public
-            holidays
+            <CalendarCog className="size-4" aria-hidden="true" />{" "}
+            {t("holidays")}
           </Link>
         )}
       </header>
 
-      <nav aria-label="Choose month" className="mt-8 flex items-center gap-2">
+      <nav
+        aria-label={t("chooseMonth")}
+        className="mt-8 flex items-center gap-2"
+      >
         <Link
           href={`/time-off/calendar?month=${month.prev}`}
           className={buttonClasses({ variant: "secondary", size: "sm" })}
-          aria-label="Previous month"
+          aria-label={t("prevMonth")}
         >
           <ChevronLeft className="size-4" aria-hidden="true" />
         </Link>
@@ -107,7 +130,7 @@ export default async function CalendarPage({ searchParams }: Props) {
         <Link
           href={`/time-off/calendar?month=${month.next}`}
           className={buttonClasses({ variant: "secondary", size: "sm" })}
-          aria-label="Next month"
+          aria-label={t("nextMonth")}
         >
           <ChevronRight className="size-4" aria-hidden="true" />
         </Link>
@@ -116,7 +139,7 @@ export default async function CalendarPage({ searchParams }: Props) {
             href="/time-off/calendar"
             className="ml-2 text-sm font-medium text-muted underline-offset-4 hover:text-ink hover:underline"
           >
-            Today
+            {t("today")}
           </Link>
         )}
       </nav>
@@ -135,7 +158,7 @@ export default async function CalendarPage({ searchParams }: Props) {
                 scope="col"
                 className="sticky left-0 z-10 bg-surface px-4 py-2 text-left font-semibold text-muted"
               >
-                Person
+                {t("person")}
               </th>
               {month.days.map((d) => {
                 const holiday = holidayByDay.get(d);
@@ -151,7 +174,7 @@ export default async function CalendarPage({ searchParams }: Props) {
                     )}
                   >
                     <span className="block text-[0.65rem] text-muted">
-                      {new Intl.DateTimeFormat("en-GB", {
+                      {new Intl.DateTimeFormat(intlLocale(locale), {
                         timeZone: "UTC",
                         weekday: "narrow",
                       }).format(new Date(d + "T00:00:00Z"))}
@@ -192,11 +215,14 @@ export default async function CalendarPage({ searchParams }: Props) {
                   >
                     {p.name}
                     {p.id === me.id ? (
-                      <span className="font-normal text-muted"> (you)</span>
+                      <span className="font-normal text-muted">
+                        {" "}
+                        {t("you")}
+                      </span>
                     ) : (
                       p.role !== "employee" && (
                         <span className="font-normal text-muted">
-                          , {ROLE_LABELS[p.role]}
+                          , {tc(`roles.${p.role}`)}
                         </span>
                       )
                     )}
@@ -208,6 +234,7 @@ export default async function CalendarPage({ searchParams }: Props) {
                       day={d}
                       offDay={!isWorkingDay(d)}
                       holiday={holidayByDay.has(d)}
+                      label={dayLabel(p, d)}
                     />
                   ))}
                 </tr>
@@ -221,7 +248,7 @@ export default async function CalendarPage({ searchParams }: Props) {
                 scope="row"
                 className="sticky left-0 z-10 bg-surface px-4 py-2 text-left text-xs font-semibold text-muted"
               >
-                People off
+                {t("peopleOff")}
               </th>
               {month.days.map((d) => {
                 const n = offCount(d);
@@ -243,19 +270,22 @@ export default async function CalendarPage({ searchParams }: Props) {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted">
-        <LegendItem className="bg-leaf" label="Approved" />
+        <LegendItem className="bg-leaf" label={t("approved")} />
         <LegendItem
           className="bg-leaf/35 [background-image:repeating-linear-gradient(135deg,transparent_0_3px,color-mix(in_srgb,var(--surface)_45%,transparent)_3px_6px)]"
-          label="Waiting for approval"
+          label={t("waiting")}
         />
-        <LegendItem className="bg-amber/30" label="Public holiday" />
-        <LegendItem className="border border-line bg-canvas" label="Day off" />
+        <LegendItem className="bg-amber/30" label={t("holiday")} />
+        <LegendItem
+          className="border border-line bg-canvas"
+          label={t("dayOff")}
+        />
       </div>
 
       {holidays.length > 0 && (
         <section aria-labelledby="month-holidays" className="mt-8">
           <h2 id="month-holidays" className="font-semibold text-ink">
-            Public holidays in {month.label}
+            {t("holidaysIn", { month: month.label })}
           </h2>
           <ul className="mt-2 flex flex-wrap gap-2">
             {holidays.map((h) => (
@@ -264,7 +294,7 @@ export default async function CalendarPage({ searchParams }: Props) {
                 className="rounded-full border border-amber/40 bg-amber/10 px-3 py-1 text-sm text-ink"
               >
                 <span className="type-condensed font-semibold">
-                  {formatRange(h.day, h.day)}
+                  {formatRange(h.day, h.day, false, locale)}
                 </span>{" "}
                 {h.name}
               </li>
@@ -282,18 +312,17 @@ function DayCell({
   day,
   offDay,
   holiday,
+  label,
 }: {
   person: CalendarPerson;
   day: string;
   offDay: boolean;
   holiday: boolean;
+  label: string | undefined;
 }) {
   const leave = person.leaves.find(
     (l) => l.startDate <= day && l.endDate >= day,
   );
-  const label = leave
-    ? `${person.name}: ${leave.type ?? "Off"}, ${formatRange(leave.startDate, leave.endDate)}${leave.status === "pending" ? " (waiting)" : ""}`
-    : undefined;
 
   return (
     <td

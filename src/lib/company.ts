@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { intlLocale, type Locale } from "@/i18n/locales";
 
 // Countries offered in the setup. Add more any time (ISO 3166 two-letter codes).
+// `name` is only a fallback: countryName() gives the name in the user's language.
 export const COUNTRIES = [
   { code: "AL", name: "Albania" },
   { code: "XK", name: "Kosovo" },
@@ -19,16 +21,17 @@ export const COUNTRIES = [
   { code: "US", name: "United States" },
 ] as const;
 
-// ISO weekday numbers, the same as in the database: 1 = Monday ... 7 = Sunday.
-export const WEEKDAYS = [
-  { value: 1, short: "Mon", long: "Monday" },
-  { value: 2, short: "Tue", long: "Tuesday" },
-  { value: 3, short: "Wed", long: "Wednesday" },
-  { value: 4, short: "Thu", long: "Thursday" },
-  { value: 5, short: "Fri", long: "Friday" },
-  { value: 6, short: "Sat", long: "Saturday" },
-  { value: 7, short: "Sun", long: "Sunday" },
-] as const;
+// "Albania" / "Shqipëri" / "Albania"
+export function countryName(code: string, locale: Locale) {
+  try {
+    return (
+      new Intl.DisplayNames(intlLocale(locale), { type: "region" }).of(code) ??
+      code
+    );
+  } catch {
+    return COUNTRIES.find((c) => c.code === code)?.name ?? code;
+  }
+}
 
 export type CompanySettings = {
   name: string;
@@ -49,27 +52,21 @@ function isValidTimezone(tz: string) {
 }
 
 // One set of rules for the form, used on the server. The database checks the same things again.
+// The messages are keys of "errors" in messages/*.json.
 export const companySettingsSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "Company name must be at least 2 characters")
-    .max(100),
+  name: z.string().trim().min(2, "companyName").max(100),
   countryCode: z
     .string()
-    .refine(
-      (code) => COUNTRIES.some((c) => c.code === code),
-      "Choose a country",
-    ),
-  timezone: z.string().refine(isValidTimezone, "Choose a valid time zone"),
+    .refine((code) => COUNTRIES.some((c) => c.code === code), "country"),
+  timezone: z.string().refine(isValidTimezone, "timezone"),
   annualLeaveDays: z.coerce
-    .number("Enter a number of days")
-    .int("Use whole days")
-    .min(0, "Can't be negative")
-    .max(60, "Maximum is 60 days"),
+    .number("daysRequired")
+    .int("wholeDays")
+    .min(0, "notNegative")
+    .max(60, "days60"),
   workingDays: z
     .array(z.coerce.number().int().min(1).max(7))
-    .min(1, "Choose at least one working day")
+    .min(1, "workingDays")
     .transform((days) => [...new Set(days)].sort((a, b) => a - b)),
 });
 

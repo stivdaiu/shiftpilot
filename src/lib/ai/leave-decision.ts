@@ -40,7 +40,7 @@ export const decisionSchema = z.object({
   reason: z
     .string()
     .describe(
-      "At most 2 short sentences (under 40 words) for the employee, in the language of their note (English if none). No names of other people.",
+      "At most 2 short sentences (under 40 words) for the employee, in the language the prompt names. No names of other people.",
     ),
 });
 
@@ -59,15 +59,17 @@ Rules:
 - When in doubt, escalate. Escalating is always safe; a wrong rejection is not.
 - Keep the reason short: at most 2 sentences, under 40 words. Don't list checks that passed.`;
 
+// `language` is the employee's language in ShiftPilot ("Albanian"), for the reason.
 export async function askAiForDecision(
   model: LanguageModel,
   facts: DecisionFacts,
+  language = "English",
 ): Promise<Decision> {
   const ask = async () => {
     const { output } = await generateText({
       model,
       instructions: DECISION_INSTRUCTIONS,
-      prompt: `Facts about the request (JSON):\n${JSON.stringify(facts)}`,
+      prompt: `Facts about the request (JSON):\n${JSON.stringify(facts)}\n\nWrite the reason in ${language}.`,
       output: Output.object({ schema: decisionSchema }),
       maxOutputTokens: 600, // enough room, so the answer is never cut off
       timeout: 15_000,

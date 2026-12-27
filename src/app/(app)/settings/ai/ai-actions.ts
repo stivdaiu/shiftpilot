@@ -1,32 +1,31 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import type { FormState } from "@/app/(auth)/actions";
 
+// The messages are keys of settings.ai.errors.
 const aiSchema = z.object({
   enabled: z.boolean(),
   maxDays: z.coerce
-    .number("Enter a number")
-    .int("Use whole days")
-    .min(1, "At least 1 day")
-    .max(30, "At most 30 days"),
+    .number("number")
+    .int("wholeDays")
+    .min(1, "min1Day")
+    .max(30, "max30Days"),
   minNoticeDays: z.coerce
-    .number("Enter a number")
-    .int("Use whole days")
-    .min(0, "Can't be negative")
-    .max(90, "At most 90 days"),
+    .number("number")
+    .int("wholeDays")
+    .min(0, "notNegative")
+    .max(90, "max90Days"),
   maxTeamOffPct: z.coerce
-    .number("Enter a number")
-    .int("Use a whole number")
-    .min(1, "At least 1%")
-    .max(100, "At most 100%"),
-  guidelines: z
-    .string()
-    .trim()
-    .max(2000, "Keep the guidelines under 2000 characters"),
+    .number("number")
+    .int("wholeNumber")
+    .min(1, "min1Pct")
+    .max(100, "max100Pct"),
+  guidelines: z.string().trim().max(2000, "guidelines2000"),
   aiTypes: z.array(z.uuid()),
 });
 
@@ -34,9 +33,11 @@ export async function saveAiSettings(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const t = await getTranslations("settings");
+  const te = await getTranslations("errors");
   const me = await getCurrentEmployee();
   if (!me || (me.role !== "owner" && me.role !== "hr"))
-    return { error: "Only the owner or HR can change this." };
+    return { error: t("company.approvals.onlyOwnerHr") };
 
   const parsed = aiSchema.safeParse({
     enabled: formData.get("enabled") === "on",
@@ -46,7 +47,11 @@ export async function saveAiSettings(
     guidelines: formData.get("guidelines") ?? "",
     aiTypes: formData.getAll("aiTypes"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success) {
+    const key = `ai.errors.${parsed.error.issues[0].message}`;
+    const has = t.has as (key: string) => boolean;
+    return { error: has(key) ? t(key as "ai.errors.number") : te("invalid") };
+  }
   const s = parsed.data;
 
   const supabase = await createClient();
@@ -61,17 +66,16 @@ export async function saveAiSettings(
     })
     .eq("id", me.company.id)
     .select("id");
-  if (error || data.length === 0)
-    return { error: "Couldn't save. Please try again." };
+  if (error || data.length === 0) return { error: te("saveFailed") };
 
   // Which leave types the AI may decide: the ticked ones yes, the rest no.
   const { data: types } = await supabase.from("leave_types").select("id");
   const yes = (types ?? [])
-    .filter((t) => s.aiTypes.includes(t.id))
-    .map((t) => t.id);
+    .filter((lt) => s.aiTypes.includes(lt.id))
+    .map((lt) => lt.id);
   const no = (types ?? [])
-    .filter((t) => !s.aiTypes.includes(t.id))
-    .map((t) => t.id);
+    .filter((lt) => !s.aiTypes.includes(lt.id))
+    .map((lt) => lt.id);
   const [a, b] = await Promise.all([
     yes.length
       ? supabase.from("leave_types").update({ ai_decides: true }).in("id", yes)
@@ -80,15 +84,10 @@ export async function saveAiSettings(
       ? supabase.from("leave_types").update({ ai_decides: false }).in("id", no)
       : Promise.resolve({ error: null }),
   ]);
-  if (a.error || b.error)
-    return {
-      error: "Saved the settings, but not the leave types. Please try again.",
-    };
+  if (a.error || b.error) return { error: t("ai.errors.typesNotSaved") };
 
   revalidatePath("/settings/company");
   return {
-    message: s.enabled
-      ? "Saved. ShiftPilot AI now decides new requests."
-      : "Saved. AI approvals are off.",
+    message: s.enabled ? t("ai.savedOn") : t("ai.savedOff"),
   };
 }

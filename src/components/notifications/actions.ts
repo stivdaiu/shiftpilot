@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { getLocale } from "next-intl/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import {
   countUnread,
@@ -47,10 +48,12 @@ export async function getNotifications(
   const before = z.iso.datetime({ offset: true }).safeParse(options.before);
   const limit = Math.min(Math.max(Math.round(options.limit ?? 20), 1), 100);
   try {
+    const locale = await getLocale();
     const [page, unread] = await Promise.all([
       listNotifications({
         before: before.success ? before.data : undefined,
         limit,
+        locale,
       }),
       countUnread(),
     ]);

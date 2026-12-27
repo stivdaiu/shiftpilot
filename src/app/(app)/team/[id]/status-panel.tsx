@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useTranslations } from "next-intl";
 import { removeInvitedEmployee, setEmployeeActive } from "../actions";
 import type { FormState } from "@/app/(auth)/actions";
 import type { Employee } from "@/lib/team";
@@ -9,6 +10,7 @@ import { FormMessage } from "@/components/form-message";
 
 // Deactivate / reactivate, or remove someone who never joined.
 export function StatusPanel({ employee }: { employee: Employee }) {
+  const t = useTranslations("team.access");
   const [state, toggleAction, togglePending] = useActionState<
     FormState,
     FormData
@@ -25,12 +27,10 @@ export function StatusPanel({ employee }: { employee: Employee }) {
       aria-labelledby="access-heading"
     >
       <h2 id="access-heading" className="font-semibold text-ink">
-        Access
+        {t("title")}
       </h2>
       <p className="mt-1 text-sm text-muted">
-        {isInactive
-          ? "This person can't log in. Their history is kept."
-          : "Deactivate people who left. They can't log in anymore, but their history stays for reports."}
+        {isInactive ? t("inactive") : t("active")}
       </p>
       <div className="mt-4 flex flex-wrap gap-2">
         <form action={toggleAction}>
@@ -41,7 +41,7 @@ export function StatusPanel({ employee }: { employee: Employee }) {
             value={isInactive ? "true" : "false"}
           />
           <Button type="submit" variant="secondary" disabled={togglePending}>
-            {isInactive ? "Reactivate" : "Deactivate"}
+            {isInactive ? t("reactivate") : t("deactivate")}
           </Button>
         </form>
         {!employee.hasLogin && (
@@ -53,7 +53,7 @@ export function StatusPanel({ employee }: { employee: Employee }) {
               disabled={removePending}
               className="text-danger hover:text-danger"
             >
-              Remove (never joined)
+              {t("remove")}
             </Button>
           </form>
         )}

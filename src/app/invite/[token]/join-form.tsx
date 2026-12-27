@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
 import { joinWithExistingAccount, joinWithNewAccount } from "./actions";
 import type { FormState } from "@/app/(auth)/actions";
 import { Field } from "@/components/field";
@@ -18,6 +19,8 @@ export function JoinForm({
   email: string;
   fullName: string;
 }) {
+  const t = useTranslations("invite");
+  const ta = useTranslations("auth");
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [newState, newAction] = useActionState<FormState, FormData>(
     joinWithNewAccount,
@@ -47,52 +50,60 @@ export function JoinForm({
 
   return (
     <div className="mt-8">
-      <div role="tablist" className="flex gap-1 rounded-lg bg-canvas p-1">
-        {tab("new", "I'm new here")}
-        {tab("existing", "I already have an account")}
+      <div
+        role="tablist"
+        aria-label={t("tabs.label")}
+        className="flex gap-1 rounded-lg bg-canvas p-1"
+      >
+        {tab("new", t("tabs.new"))}
+        {tab("existing", t("tabs.existing"))}
       </div>
 
       {mode === "new" ? (
         <form action={newAction} className="mt-6 flex flex-col gap-5">
           <input type="hidden" name="token" value={token} />
           <Field
-            label="Email"
+            label={ta("email")}
             value={email}
             readOnly
-            hint="Your manager added this email."
+            hint={t("emailHint")}
           />
           <Field
-            label="Full name"
+            label={ta("fullName")}
             name="fullName"
             defaultValue={fullName}
             autoComplete="name"
             required
           />
           <Field
-            label="Choose a password"
+            label={t("choosePassword")}
             name="password"
             type="password"
             autoComplete="new-password"
             minLength={8}
-            hint="At least 8 characters."
+            hint={ta("min8Hint")}
             required
           />
           <FormMessage error={newState.error} message={newState.message} />
-          <SubmitButton pendingText="Joining…">Join the team</SubmitButton>
+          <SubmitButton pendingText={t("joining")}>
+            {t("joinTeam")}
+          </SubmitButton>
         </form>
       ) : (
         <form action={oldAction} className="mt-6 flex flex-col gap-5">
           <input type="hidden" name="token" value={token} />
-          <Field label="Email" value={email} readOnly />
+          <Field label={ta("email")} value={email} readOnly />
           <Field
-            label="Password"
+            label={ta("password")}
             name="password"
             type="password"
             autoComplete="current-password"
             required
           />
           <FormMessage error={oldState.error} />
-          <SubmitButton pendingText="Joining…">Log in and join</SubmitButton>
+          <SubmitButton pendingText={t("joining")}>
+            {t("logInAndJoin")}
+          </SubmitButton>
         </form>
       )}
     </div>

@@ -8,6 +8,7 @@ import {
   type UIMessage,
 } from "ai";
 import { z } from "zod";
+import { getTranslations } from "next-intl/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { listLeaveTypes } from "@/lib/leave-server";
@@ -43,41 +44,35 @@ const bodySchema = z.object({
 
 export async function POST(req: Request) {
   // An API answers with an error code instead of redirecting to the login page.
+  const t = await getTranslations("ai");
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getClaims();
   if (!auth?.claims)
-    return Response.json({ error: "Please log in again." }, { status: 401 });
+    return Response.json({ error: t("chat.loginAgain") }, { status: 401 });
 
   const me = await getCurrentEmployee();
   if (!me)
-    return Response.json({ error: "Please log in again." }, { status: 401 });
+    return Response.json({ error: t("chat.loginAgain") }, { status: 401 });
   if (!aiIsConfigured())
-    return Response.json(
-      { error: "The assistant isn't set up yet (missing API key)." },
-      { status: 503 },
-    );
+    return Response.json({ error: t("chat.notSetUp") }, { status: 503 });
 
   const body = bodySchema.safeParse(await req.json().catch(() => null));
   if (!body.success)
-    return Response.json({ error: "Write a message first." }, { status: 400 });
+    return Response.json({ error: t("chat.empty") }, { status: 400 });
   const { conversationId } = body.data;
   const text = body.data.message.parts
     .map((p) => (p.type === "text" ? (p.text ?? "") : ""))
     .join("")
     .trim();
-  if (!text)
-    return Response.json({ error: "Write a message first." }, { status: 400 });
+  if (!text) return Response.json({ error: t("chat.empty") }, { status: 400 });
   if (text.length > MAX_CHARS) {
     return Response.json(
-      { error: `Messages can be at most ${MAX_CHARS} characters.` },
+      { error: t("chat.tooLong", { max: MAX_CHARS }) },
       { status: 400 },
     );
   }
   if (!(await allowRequest())) {
-    return Response.json(
-      { error: "Too many messages. Please wait a few minutes." },
-      { status: 429 },
-    );
+    return Response.json({ error: t("chat.tooMany") }, { status: 429 });
   }
 
   // Save the question first, then add it to the conversation from the database.
@@ -89,10 +84,7 @@ export async function POST(req: Request) {
   try {
     await saveMessage(me, conversationId, question);
   } catch {
-    return Response.json(
-      { error: "Couldn't save your message. Please try again." },
-      { status: 500 },
-    );
+    return Response.json({ error: t("chat.saveFailed") }, { status: 500 });
   }
   const history = await loadConversation(conversationId, MAX_MESSAGES);
   const messages = history.some((m) => m.id === question.id)
@@ -121,7 +113,8 @@ export async function POST(req: Request) {
         timeZone: "UTC",
         weekday: "long",
       }).format(new Date(today + "T00:00:00Z")),
-      leaveTypes: types.map((t) => t.name),
+      leaveTypes: types.map((lt) => lt.name),
+      language: t("languageName"),
     }),
     messages: await convertToModelMessages(textOnly(messages)),
     tools: {

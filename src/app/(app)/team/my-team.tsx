@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ROLE_LABELS } from "@/lib/team";
+import { getTranslations } from "next-intl/server";
 import type { TeamMember } from "@/lib/team-server";
 import { Badge } from "@/components/badge";
 import { cn } from "@/lib/utils";
@@ -13,7 +13,11 @@ const initials = (name: string) =>
     .toUpperCase();
 
 // What an employee sees on the Team page: the people they work with. Read-only.
-export function MyTeam({ members }: { members: TeamMember[] }) {
+export async function MyTeam({ members }: { members: TeamMember[] }) {
+  const [t, tc] = await Promise.all([
+    getTranslations("team.mine"),
+    getTranslations("common"),
+  ]);
   const teamName = members.find((m) => m.isMe)?.teamName ?? null;
   const colleagues = members.filter((m) => !m.isMe);
   const offToday = colleagues.filter((m) => m.offToday).length;
@@ -22,12 +26,14 @@ export function MyTeam({ members }: { members: TeamMember[] }) {
     <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
       <header>
         <h1 className="type-display text-3xl">
-          {teamName ? `Your team: ${teamName}` : "Your team"}
+          {teamName ? t("titleWith", { team: teamName }) : t("title")}
         </h1>
         <p className="mt-2 text-muted">
           {!teamName
-            ? "You’re not in a team yet. HR can add you to one."
-            : `${members.length} ${members.length === 1 ? "person" : "people"}${offToday > 0 ? `, ${offToday} off today` : ""}.`}
+            ? t("noTeam")
+            : offToday > 0
+              ? t("summaryOff", { count: members.length, off: offToday })
+              : t("summary", { count: members.length })}
         </p>
       </header>
 
@@ -56,15 +62,17 @@ export function MyTeam({ members }: { members: TeamMember[] }) {
                 <p className="truncate font-semibold text-ink">
                   {m.fullName}
                   {m.isMe && (
-                    <span className="font-normal text-muted"> (you)</span>
+                    <span className="font-normal text-muted"> {t("you")}</span>
                   )}
                 </p>
                 <p className="truncate text-sm text-muted">
-                  {m.jobTitle ?? ROLE_LABELS[m.role]}
+                  {m.jobTitle ?? tc(`roles.${m.role}`)}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {m.role === "manager" && <Badge tone="amber">Manager</Badge>}
-                  {m.offToday && <Badge tone="leaf">Off today</Badge>}
+                  {m.role === "manager" && (
+                    <Badge tone="amber">{tc("roles.manager")}</Badge>
+                  )}
+                  {m.offToday && <Badge tone="leaf">{t("offToday")}</Badge>}
                 </div>
               </div>
             </li>
@@ -73,21 +81,24 @@ export function MyTeam({ members }: { members: TeamMember[] }) {
       )}
 
       <p className="mt-8 text-sm text-muted">
-        See who is off on other days in the{" "}
-        <Link
-          href="/time-off/calendar"
-          className="font-semibold text-ink underline underline-offset-4 hover:text-muted"
-        >
-          team calendar
-        </Link>
-        . To change your own details, go to{" "}
-        <Link
-          href="/settings"
-          className="font-semibold text-ink underline underline-offset-4 hover:text-muted"
-        >
-          Settings
-        </Link>
-        .
+        {t.rich("footer", {
+          calendar: (chunks) => (
+            <Link
+              href="/time-off/calendar"
+              className="font-semibold text-ink underline underline-offset-4 hover:text-muted"
+            >
+              {chunks}
+            </Link>
+          ),
+          settings: (chunks) => (
+            <Link
+              href="/settings"
+              className="font-semibold text-ink underline underline-offset-4 hover:text-muted"
+            >
+              {chunks}
+            </Link>
+          ),
+        })}
       </p>
     </div>
   );

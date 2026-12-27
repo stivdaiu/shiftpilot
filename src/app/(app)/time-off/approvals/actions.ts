@@ -3,18 +3,17 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
+import { getTranslations } from "next-intl/server";
+import { errorText, dbText } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { flushOutbox } from "@/lib/email/outbox";
 import type { FormState } from "@/app/(auth)/actions";
 
+// The messages are keys of "errors" in messages/*.json.
 const decisionSchema = z.object({
-  requestId: z.uuid("This request was not found"),
-  decision: z.enum(["approve", "reject"], "Choose approve or reject"),
-  reason: z
-    .string()
-    .trim()
-    .max(500, "Keep the reason under 500 characters")
-    .optional(),
+  requestId: z.uuid("requestNotFound"),
+  decision: z.enum(["approve", "reject"], "approveOrReject"),
+  reason: z.string().trim().max(500, "reason500").optional(),
 });
 
 // Approve or reject. The database checks the rules again (right team, not your own, still waiting).
@@ -27,7 +26,8 @@ export async function decideLeave(
     decision: formData.get("decision"),
     reason: formData.get("reason")?.toString() || undefined,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success)
+    return { error: await errorText(parsed.error.issues[0].message) };
 
   const { requestId, decision, reason } = parsed.data;
   const supabase = await createClient();
@@ -42,13 +42,14 @@ export async function decideLeave(
       error.code === "P0002" ||
       error.code === "42501"
     )
-      return { error: error.message };
-    return { error: "Something went wrong. Please try again." };
+      return { error: await dbText(error.message) };
+    return { error: await errorText("generic") };
   }
 
   after(flushOutbox);
   revalidatePath("/time-off", "layout");
-  return { message: decision === "approve" ? "Approved." : "Rejected." };
+  const t = await getTranslations("timeOff.done");
+  return { message: decision === "approve" ? t("approved") : t("rejected") };
 }
 // Change a decision ShiftPilot AI made (within 14 days). The database checks the rules again.
 export async function overrideAiDecision(
@@ -57,14 +58,15 @@ export async function overrideAiDecision(
 ): Promise<FormState> {
   const parsed = z
     .object({
-      requestId: z.uuid("This request was not found"),
+      requestId: z.uuid("requestNotFound"),
       approve: z.enum(["true", "false"]),
     })
     .safeParse({
       requestId: formData.get("requestId"),
       approve: formData.get("approve"),
     });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success)
+    return { error: await errorText(parsed.error.issues[0].message) };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("override_ai_decision", {
@@ -78,10 +80,11 @@ export async function overrideAiDecision(
       error.code === "P0002" ||
       error.code === "42501"
     )
-      return { error: error.message };
-    return { error: "Something went wrong. Please try again." };
+      return { error: await dbText(error.message) };
+    return { error: await errorText("generic") };
   }
   after(flushOutbox);
   revalidatePath("/time-off", "layout");
-  return { message: "Changed." };
+  const t = await getTranslations("timeOff.done");
+  return { message: t("changed") };
 }

@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, History } from "lucide-react";
+import { getLocale, getTranslations } from "next-intl/server";
+import type { Locale } from "@/i18n/locales";
 import { getCurrentEmployee } from "@/lib/auth";
 import { listSwaps } from "@/lib/swaps-server";
-import { SWAP_STATUS, swapTitle, type Swap } from "@/lib/swaps";
+import { shiftLabel, SWAP_STATUS_TONE, type Swap } from "@/lib/swaps";
 import { Badge } from "@/components/badge";
 import { buttonClasses } from "@/components/button";
 import { AnswerForm, CancelSwapForm, DecideForm } from "./swap-forms";
@@ -16,6 +18,7 @@ export default async function SwapsPage({ searchParams }: Props) {
   const me = await getCurrentEmployee();
   if (!me) redirect("/onboarding");
   const history = (await searchParams).history === "1";
+  const t = await getTranslations("swaps.page");
 
   const [active, all] = await Promise.all([
     listSwaps(),
@@ -38,15 +41,12 @@ export default async function SwapsPage({ searchParams }: Props) {
         href="/schedule"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
       >
-        <ArrowLeft className="size-4" aria-hidden="true" /> Schedule
+        <ArrowLeft className="size-4" aria-hidden="true" /> {t("back")}
       </Link>
       <header className="mt-3 flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="type-display text-3xl">Swaps</h1>
-          <p className="mt-2 text-muted">
-            A colleague accepts, then a manager approves. The schedule changes
-            only after approval.
-          </p>
+          <h1 className="type-display text-3xl">{t("title")}</h1>
+          <p className="mt-2 text-muted">{t("intro")}</p>
         </div>
         <Link
           href={history ? "/schedule/swaps" : "/schedule/swaps?history=1"}
@@ -54,32 +54,32 @@ export default async function SwapsPage({ searchParams }: Props) {
           className={buttonClasses({ variant: "secondary" })}
         >
           <History className="size-4" aria-hidden="true" />
-          {history ? "Hide history" : "History"}
+          {history ? t("hideHistory") : t("history")}
         </Link>
       </header>
 
       {active.length === 0 && (
         <p className="mt-8 rounded-xl border border-line bg-surface px-5 py-6 text-sm text-muted">
-          No swap requests. Use the Swap button on a shift to ask a colleague.
+          {t("empty")}
         </p>
       )}
-      <SwapList title="Waiting for you" swaps={waiting} showTeam={showTeam} />
-      <SwapList title="My requests" swaps={mine} showTeam={showTeam} />
-      <SwapList title="Team requests" swaps={others} showTeam={showTeam} />
+      <SwapList title={t("waiting")} swaps={waiting} showTeam={showTeam} />
+      <SwapList title={t("mine")} swaps={mine} showTeam={showTeam} />
+      <SwapList title={t("team")} swaps={others} showTeam={showTeam} />
       {history && (
         <SwapList
-          title="History"
+          title={t("history")}
           swaps={past}
           showTeam={showTeam}
           readOnly
-          empty="No past swaps yet."
+          empty={t("noHistory")}
         />
       )}
     </div>
   );
 }
 
-function SwapList({
+async function SwapList({
   title,
   swaps,
   showTeam,
@@ -93,6 +93,7 @@ function SwapList({
   empty?: string; // without it, an empty list isn't shown
 }) {
   if (swaps.length === 0 && !empty) return null;
+  const locale = await getLocale();
   return (
     <section className="mt-8">
       <h2 className="font-semibold text-ink">
@@ -111,6 +112,7 @@ function SwapList({
               swap={s}
               showTeam={showTeam}
               readOnly={readOnly}
+              locale={locale}
             />
           ))}
         </ul>
@@ -119,43 +121,61 @@ function SwapList({
   );
 }
 
-// Who answered, or who was asked while nobody has.
-function whoLine(s: Swap) {
-  if (s.takerName)
-    return `${s.status === "declined" ? "Declined" : "Accepted"} by ${s.takerName}`;
-  return `Asked: ${s.targetName ?? "anyone in the team"}`;
-}
-
-function SwapRow({
+async function SwapRow({
   swap: s,
   showTeam,
   readOnly,
+  locale,
 }: {
   swap: Swap;
   showTeam: boolean;
   readOnly: boolean;
+  locale: Locale;
 }) {
-  const status = SWAP_STATUS[s.status];
+  const t = await getTranslations("swaps");
+  // "Elira gives away Tue 12 Jan, 08:00–16:00"
+  // "Elira ↔ Marco: Wed 13 Jan, 08:00–16:00 for Thu 14 Jan, 16:00–24:00"
+  const title = s.theirs
+    ? t("row.swap", {
+        from: s.requesterName,
+        to: s.targetName ?? "",
+        mine: shiftLabel(s.shift, locale),
+        theirs: shiftLabel(s.theirs, locale),
+      })
+    : t("row.giveAway", {
+        from: s.requesterName,
+        shift: shiftLabel(s.shift, locale),
+      });
+  // Who answered, or who was asked while nobody has.
+  const who = s.takerName
+    ? t(s.status === "declined" ? "row.declinedBy" : "row.acceptedBy", {
+        name: s.takerName,
+      })
+    : t("row.asked", { name: s.targetName ?? t("row.anyone") });
   return (
     <li className="flex flex-col gap-3 px-5 py-4">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-64">
-          <p className="font-medium text-ink">{swapTitle(s)}</p>
+          <p className="font-medium text-ink">{title}</p>
           <p className="mt-0.5 text-sm text-muted">
-            {whoLine(s)}
+            {who}
             {showTeam && ` · ${s.teamName}`}
           </p>
         </div>
-        <Badge tone={status.tone}>{status.label}</Badge>
+        <Badge tone={SWAP_STATUS_TONE[s.status]}>
+          {t(`status.${s.status}`)}
+        </Badge>
       </div>
       {s.note && (
         <p className="break-words text-sm text-text">
-          <span className="font-semibold text-ink">Note:</span> {s.note}
+          <span className="font-semibold text-ink">{t("row.note")}</span>{" "}
+          {s.note}
         </p>
       )}
       {s.reason && (
         <p className="break-words text-sm text-text">
-          <span className="font-semibold text-ink">Reason:</span> {s.reason}
+          <span className="font-semibold text-ink">{t("row.reason")}</span>{" "}
+          {s.reason}
         </p>
       )}
       {!readOnly && s.can === "answer" && <AnswerForm id={s.id} />}

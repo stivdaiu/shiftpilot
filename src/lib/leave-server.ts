@@ -1,4 +1,5 @@
 import "server-only";
+import { getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import type {
   LeaveTypeDetails,
@@ -141,6 +142,17 @@ type RequestRow = {
   type: { name: string; uses_balance: boolean } | null;
 };
 
+// A leave type's name to show. The owner's built-in type has a fixed English name in the
+// database, so it's shown in the user's language; the others are the company's own names.
+async function typeNamer() {
+  const t = await getTranslations("defaults");
+  return {
+    type: (name: string | null | undefined) =>
+      !name ? t("leave") : name === "Owner’s day off" ? t("ownerDayOff") : name,
+    someone: t("someone"),
+  };
+}
+
 // The logged-in user's own requests, newest dates first.
 export async function listMyRequests(
   employeeId: string,
@@ -155,9 +167,10 @@ export async function listMyRequests(
     .order("start_date", { ascending: false })
     .limit(50);
   if (error) throw new Error(error.message);
+  const names = await typeNamer();
   return (data as unknown as RequestRow[]).map((r) => ({
     id: r.id,
-    typeName: r.type?.name ?? "Leave",
+    typeName: names.type(r.type?.name),
     usesBalance: r.type?.uses_balance ?? false,
     startDate: r.start_date,
     endDate: r.end_date,
@@ -274,15 +287,16 @@ export async function listApprovals(
     ),
   );
 
+  const names = await typeNamer();
   return pending.map((r) => {
     const teamId = r.employee?.team_id ?? null;
     return {
       id: r.id,
-      employeeName: r.employee?.full_name ?? "Someone",
+      employeeName: r.employee?.full_name ?? names.someone,
       teamName: r.employee?.team?.name ?? null,
       employeeRole: r.employee?.role ?? null,
       teamSize: teamId ? (teamSize.get(teamId) ?? 0) : 0,
-      typeName: r.type?.name ?? "Leave",
+      typeName: names.type(r.type?.name),
       usesBalance: r.type?.uses_balance ?? false,
       startDate: r.start_date,
       endDate: r.end_date,
@@ -306,7 +320,7 @@ export async function listApprovals(
                 o.end_date >= r.start_date,
             )
             .map((o) => ({
-              name: o.employee?.full_name ?? "Someone",
+              name: o.employee?.full_name ?? names.someone,
               startDate: o.start_date,
               endDate: o.end_date,
               status: o.status,
@@ -331,9 +345,10 @@ export async function listRecentlyDecided(
     .order("decided_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
+  const names = await typeNamer();
   return (data as unknown as ApprovalRow[]).map((r) => ({
     id: r.id,
-    employeeName: r.employee?.full_name ?? "Someone",
+    employeeName: r.employee?.full_name ?? names.someone,
     startDate: r.start_date,
     endDate: r.end_date,
     days: r.days,
@@ -381,6 +396,7 @@ export async function getTeamCalendar(
     to_day: to,
   });
   if (error) throw new Error(error.message);
+  const names = await typeNamer();
 
   const people = new Map<string, CalendarPerson>();
   for (const r of data as CalendarRow[]) {
@@ -397,7 +413,7 @@ export async function getTeamCalendar(
         startDate: r.start_date,
         endDate: r.end_date,
         status: r.status,
-        type: r.leave_type,
+        type: r.leave_type && names.type(r.leave_type), // null = not shown to this person
       });
     }
     people.set(r.employee_id, person);

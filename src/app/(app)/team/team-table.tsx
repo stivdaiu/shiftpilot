@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Search } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { Badge } from "@/components/badge";
-import { ROLE_LABELS, STATUS_BADGE, type Employee } from "@/lib/team";
+import { STATUS_TONE, type Employee } from "@/lib/team";
 
 // Filter values: "all", "management" (owner + HR), "none" (not in a team), or a team id.
 const ALL = "all";
@@ -24,6 +25,9 @@ export function TeamTable({
   companyLeaveDays: number;
   initialTeam?: string; // from /team?team=<id> (the Teams tab links here)
 }) {
+  const t = useTranslations("team.table");
+  const tc = useTranslations("common");
+  const ts = useTranslations("team.status");
   // The options, with how many people each has. Teams come from the people in the list.
   const counts = new Map<string, number>();
   const names = new Map<string, string>();
@@ -51,7 +55,7 @@ export function TeamTable({
           e.email,
           e.teamName ?? "",
           e.jobTitle ?? "",
-          ROLE_LABELS[e.role],
+          tc(`roles.${e.role}`),
         ].some((v) => v.toLowerCase().includes(q)),
       )
     : inTeam;
@@ -62,16 +66,20 @@ export function TeamTable({
       <div className="flex flex-col gap-2 border-b border-line p-3 sm:flex-row">
         {showFilter && (
           <label className="sm:w-56">
-            <span className="sr-only">Show team</span>
+            <span className="sr-only">{t("showTeam")}</span>
             <select
               value={team}
               onChange={(e) => setTeam(e.target.value)}
               className="h-10 w-full rounded-md border border-line bg-canvas px-3 font-semibold text-ink focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
             >
-              <option value={ALL}>All teams{label(employees.length)}</option>
+              <option value={ALL}>
+                {t("allTeams")}
+                {label(employees.length)}
+              </option>
               {counts.has(MANAGEMENT) && (
                 <option value={MANAGEMENT}>
-                  Management{label(counts.get(MANAGEMENT))}
+                  {t("management")}
+                  {label(counts.get(MANAGEMENT))}
                 </option>
               )}
               {teamOptions.map(([id, name]) => (
@@ -82,14 +90,15 @@ export function TeamTable({
               ))}
               {counts.has(NONE) && (
                 <option value={NONE}>
-                  Not in a team{label(counts.get(NONE))}
+                  {t("noTeam")}
+                  {label(counts.get(NONE))}
                 </option>
               )}
             </select>
           </label>
         )}
         <label className="relative block flex-1">
-          <span className="sr-only">Search the team</span>
+          <span className="sr-only">{t("search")}</span>
           <Search
             className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted"
             aria-hidden="true"
@@ -98,7 +107,7 @@ export function TeamTable({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, email, team or role"
+            placeholder={t("searchPlaceholder")}
             className="h-10 w-full rounded-md border border-line bg-canvas pr-3 pl-9 text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
           />
         </label>
@@ -107,8 +116,10 @@ export function TeamTable({
       {shown.length === 0 ? (
         <p className="p-8 text-center text-muted">
           {q
-            ? `No one matches “${query}”${team === ALL ? "" : " in this team"}.`
-            : "No one in this team yet."}
+            ? team === ALL
+              ? t("noMatch", { query })
+              : t("noMatchTeam", { query })
+            : t("emptyTeam")}
         </p>
       ) : (
         <>
@@ -117,22 +128,22 @@ export function TeamTable({
             <thead className="text-muted">
               <tr className="border-b border-line">
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Name
+                  {t("name")}
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Role
+                  {t("role")}
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Team
+                  {t("team")}
                 </th>
                 <th scope="col" className="px-4 py-3 text-right font-semibold">
-                  Hours/week
+                  {t("hours")}
                 </th>
                 <th scope="col" className="px-4 py-3 text-right font-semibold">
-                  Holiday days
+                  {t("holidayDays")}
                 </th>
                 <th scope="col" className="px-4 py-3 font-semibold">
-                  Status
+                  {t("status")}
                 </th>
               </tr>
             </thead>
@@ -148,13 +159,15 @@ export function TeamTable({
                     </Link>
                     <span className="block text-xs text-muted">{e.email}</span>
                   </td>
-                  <td className="px-4 py-3 text-text">{ROLE_LABELS[e.role]}</td>
+                  <td className="px-4 py-3 text-text">
+                    {tc(`roles.${e.role}`)}
+                  </td>
                   <td className="px-4 py-3 text-text">
                     {e.teamName ??
                       (e.role === "owner" || e.role === "hr" ? (
-                        <span className="text-muted">Company-wide</span>
+                        <span className="text-muted">{t("companyWide")}</span>
                       ) : (
-                        <span className="text-muted">No team</span>
+                        <span className="text-muted">{t("noTeamShort")}</span>
                       ))}
                   </td>
                   <td className="type-condensed px-4 py-3 text-right text-base font-semibold text-ink">
@@ -166,9 +179,7 @@ export function TeamTable({
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <Badge tone={STATUS_BADGE[e.status].tone}>
-                      {STATUS_BADGE[e.status].label}
-                    </Badge>
+                    <Badge tone={STATUS_TONE[e.status]}>{ts(e.status)}</Badge>
                   </td>
                 </tr>
               ))}
@@ -188,17 +199,15 @@ export function TeamTable({
                       {e.fullName}
                     </span>
                     <span className="block truncate text-sm text-muted">
-                      {ROLE_LABELS[e.role]}
+                      {tc(`roles.${e.role}`)}
                       {e.teamName
                         ? `, ${e.teamName}`
                         : e.role === "owner" || e.role === "hr"
-                          ? ", company-wide"
+                          ? `, ${t("companyWideLower")}`
                           : ""}
                     </span>
                   </span>
-                  <Badge tone={STATUS_BADGE[e.status].tone}>
-                    {STATUS_BADGE[e.status].label}
-                  </Badge>
+                  <Badge tone={STATUS_TONE[e.status]}>{ts(e.status)}</Badge>
                 </Link>
               </li>
             ))}

@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { after, connection } from "next/server";
 import { Logo } from "@/components/logo";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import {
   MobileTabBar,
   SidebarLinks,
@@ -9,6 +10,7 @@ import {
   TabLinks,
 } from "@/components/app-shell/sidebar-nav";
 import { SidebarToggle } from "@/components/app-shell/sidebar-toggle";
+import { HomeLink } from "@/components/app-shell/home-link";
 import { UserMenu, UserMenuSkeleton } from "@/components/app-shell/user-menu";
 import { AssistantProvider } from "@/components/assistant/assistant-context";
 import { NotificationBell } from "@/components/notifications/notification-bell";
@@ -30,6 +32,8 @@ async function SendWaitingEmails() {
 // (current address) load inside <Suspense>, so the frame appears instantly.
 // The AI assistant (floating button + panel) and the notifications bell are part of the frame,
 // so they're on every page.
+// Texts in this frame come from client components (HomeLink, the switchers, the menus):
+// a server component here would look up the language on every navigation.
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <AssistantProvider enabled={aiIsConfigured()}>
@@ -42,13 +46,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col overflow-x-hidden border-r border-line bg-surface transition-[width] duration-200 motion-reduce:transition-none lg:flex collapsed:w-18"
         >
           <div className="flex items-center justify-between gap-1 p-3 collapsed:flex-col">
-            <Link
-              href="/dashboard"
-              aria-label="ShiftPilot home"
-              className="rounded-md px-3 py-3 focus-visible:outline-2 focus-visible:outline-amber collapsed:px-2"
-            >
-              <Logo wordmarkClassName="collapsed:hidden" />
-            </Link>
+            <HomeLink />
             <SidebarToggle />
           </div>
           <Suspense fallback={<SidebarLinks pathname="" />}>
@@ -66,8 +64,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard">
               <Logo />
             </Link>
-            {/* Phones: theme toggle and bell next to the user menu in the top bar */}
+            {/* Phones: language, theme toggle and bell next to the user menu in the top bar */}
             <div className="flex items-center gap-1">
+              <LanguageSwitcher />
               <ThemeToggle />
               <NotificationBell />
               <Suspense fallback={<UserMenuSkeleton />}>
@@ -76,9 +75,10 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
-          {/* Desktop: theme toggle and bell float in the top-right corner, so they're
-              always visible (sidebar open or closed, and while scrolling) */}
+          {/* Desktop: language, theme toggle and bell float in the top-right corner, so
+              they're always visible (sidebar open or closed, and while scrolling) */}
           <div className="fixed right-5 top-4 z-40 hidden items-center gap-1 rounded-lg border border-line bg-surface shadow-sm lg:flex">
+            <LanguageSwitcher />
             <ThemeToggle />
             <NotificationBell />
           </div>

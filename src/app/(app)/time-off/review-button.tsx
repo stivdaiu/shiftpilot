@@ -1,12 +1,15 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
 import { Button } from "@/components/button";
 import { requestHumanReview } from "./actions";
 
 // Under a request ShiftPilot AI rejected: ask a person to look at it again.
 export function ReviewButton({ requestId }: { requestId: string }) {
+  const t = useTranslations("timeOff.review");
+  const tc = useTranslations("common");
   const [state, action, pending] = useActionState<FormState, FormData>(
     requestHumanReview,
     {},
@@ -20,7 +23,7 @@ export function ReviewButton({ requestId }: { requestId: string }) {
         onClick={() => setOpen(true)}
         className="mt-1 text-sm font-semibold text-ink underline underline-offset-2 hover:text-muted"
       >
-        Ask a person to review
+        {t("ask")}
       </button>
     );
   }
@@ -30,19 +33,19 @@ export function ReviewButton({ requestId }: { requestId: string }) {
       <input type="hidden" name="requestId" value={requestId} />
       <label className="flex flex-col gap-1">
         <span className="text-sm font-semibold text-ink">
-          Anything your manager should know?{" "}
-          <span className="font-normal text-muted">(optional)</span>
+          {t("comment")}{" "}
+          <span className="font-normal text-muted">{tc("optional")}</span>
         </span>
         <input
           name="comment"
           maxLength={500}
-          placeholder="e.g. I booked this trip months ago"
+          placeholder={t("placeholder")}
           className="h-10 rounded-md border border-line bg-surface px-3 text-sm text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
         />
       </label>
       <div className="flex gap-2">
         <Button type="submit" size="sm" disabled={pending}>
-          {pending ? "Sending…" : "Send for review"}
+          {pending ? tc("sending") : t("send")}
         </Button>
         <Button
           type="button"
@@ -50,7 +53,7 @@ export function ReviewButton({ requestId }: { requestId: string }) {
           variant="ghost"
           onClick={() => setOpen(false)}
         >
-          Cancel
+          {tc("cancel")}
         </Button>
       </div>
       {state.error && (

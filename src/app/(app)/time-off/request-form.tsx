@@ -1,8 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useState, useTransition } from "react";
+import { useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
-import { plural, type LeaveType } from "@/lib/leave";
+import type { LeaveType } from "@/lib/leave";
 import { Field } from "@/components/field";
 import { Select } from "@/components/select";
 import { FormMessage } from "@/components/form-message";
@@ -19,6 +20,8 @@ export function RequestForm({
   types: LeaveType[];
   today: string;
 }) {
+  const t = useTranslations("timeOff.form");
+  const tc = useTranslations("common");
   // `sent` counts successful requests. When it changes, the fields start fresh and empty.
   const [state, action] = useActionState<State, FormData>(
     async (prev, formData) => {
@@ -39,7 +42,7 @@ export function RequestForm({
         message={state.message}
         notice={state.notice}
       />
-      <SubmitButton pendingText="Sending…">Send request</SubmitButton>
+      <SubmitButton pendingText={tc("sending")}>{t("send")}</SubmitButton>
     </form>
   );
 }
@@ -51,13 +54,16 @@ function RequestFields({
   types: LeaveType[];
   today: string;
 }) {
+  const t = useTranslations("timeOff.form");
+  const tc = useTranslations("common");
   const [typeId, setTypeId] = useState(types[0]?.id ?? "");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [checking, startChecking] = useTransition();
 
-  const usesBalance = types.find((t) => t.id === typeId)?.usesBalance ?? false;
+  const usesBalance =
+    types.find((type) => type.id === typeId)?.usesBalance ?? false;
 
   // Ask the database how many working days the dates use (it knows holidays and working days).
   useEffect(() => {
@@ -82,21 +88,21 @@ function RequestFields({
   return (
     <>
       <Select
-        label="Type"
+        label={t("type")}
         name="leaveTypeId"
         value={typeId}
         onChange={(e) => setTypeId(e.target.value)}
       >
-        {types.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name}
+        {types.map((type) => (
+          <option key={type.id} value={type.id}>
+            {type.name}
           </option>
         ))}
       </Select>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
-          label="First day"
+          label={t("firstDay")}
           name="startDate"
           type="date"
           required
@@ -105,7 +111,7 @@ function RequestFields({
           onChange={(e) => onStartChange(e.target.value)}
         />
         <Field
-          label="Last day"
+          label={t("lastDay")}
           name="endDate"
           type="date"
           required
@@ -128,35 +134,30 @@ function RequestFields({
         )}
       >
         {!hasDates ? (
-          <span className="text-muted">
-            Pick your dates to see how many working days they use.
-          </span>
+          <span className="text-muted">{t("pickDates")}</span>
         ) : preview?.error ? (
           <span className="text-danger">{preview.error}</span>
         ) : preview?.days === undefined ? (
-          <span className="text-muted">Counting working days…</span>
+          <span className="text-muted">{t("counting")}</span>
         ) : preview.days === 0 ? (
-          <span className="text-danger">
-            These dates are all days off or public holidays.
-          </span>
+          <span className="text-danger">{t("allOff")}</span>
         ) : (
           <span className="text-ink">
             <strong className="type-condensed text-base">
-              {plural(preview.days, "working day")}
+              {t("workingDays", { count: preview.days })}
             </strong>
             {preview.remaining === undefined ? (
-              <span className="text-muted">
-                . This doesn’t use your holiday days.
-              </span>
+              <span className="text-muted">{t("noBalance")}</span>
             ) : overBalance ? (
               <span className="text-danger">
-                . That’s {plural(-preview.remaining, "day")} more than you have
-                left.
+                {t("over", { count: -preview.remaining })}
               </span>
             ) : (
               <span className="text-muted">
-                . You’ll have {plural(preview.remaining, "day")} left in{" "}
-                {preview.year}.
+                {t("leftAfter", {
+                  count: preview.remaining,
+                  year: preview.year ?? "",
+                })}
               </span>
             )}
           </span>
@@ -165,13 +166,14 @@ function RequestFields({
 
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold text-ink">
-          Note <span className="font-normal text-muted">(optional)</span>
+          {t("note")}{" "}
+          <span className="font-normal text-muted">{tc("optional")}</span>
         </span>
         <textarea
           name="note"
           rows={2}
           maxLength={500}
-          placeholder="e.g. Family trip to Sarandë"
+          placeholder={t("notePlaceholder")}
           className="rounded-md border border-line bg-surface px-3 py-2 text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
         />
       </label>

@@ -1,8 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { dbText } from "@/i18n/server";
 import { after } from "next/server";
 import { z } from "zod";
+import { getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { flushOutbox } from "@/lib/email/outbox";
 import type { UIMessage } from "ai";
@@ -23,12 +25,9 @@ export type SendResult =
 // The employee pressed "Send request" on the assistant's card.
 // This is the same database function as the normal form, so every rule is checked again here.
 export async function sendProposedLeave(input: unknown): Promise<SendResult> {
+  const t = await getTranslations("timeOff.errors");
   const parsed = proposalSchema.safeParse(input);
-  if (!parsed.success)
-    return {
-      ok: false,
-      error: "This request is not valid any more. Ask the assistant again.",
-    };
+  if (!parsed.success) return { ok: false, error: t("proposalInvalid") };
 
   const p = parsed.data;
   const supabase = await createClient();
@@ -42,9 +41,7 @@ export async function sendProposedLeave(input: unknown): Promise<SendResult> {
     return {
       ok: false,
       error:
-        error.code === "P0001"
-          ? error.message
-          : "Couldn't send the request. Please try again.",
+        error.code === "P0001" ? await dbText(error.message) : t("sendFailed"),
     };
   }
   // Same as the form: ShiftPilot AI may decide right away.
@@ -54,7 +51,7 @@ export async function sendProposedLeave(input: unknown): Promise<SendResult> {
   return {
     ok: true,
     status: outcome?.status ?? "pending",
-    message: outcomeMessage(outcome),
+    message: await outcomeMessage(outcome),
   };
 }
 

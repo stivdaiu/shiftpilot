@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
 import { FormMessage } from "@/components/form-message";
 import { SubmitButton } from "@/components/submit-button";
@@ -12,6 +13,8 @@ export function ApprovalsSettingForm({
 }: {
   managersCanApprove: boolean;
 }) {
+  const t = useTranslations("settings.company.approvals");
+  const tc = useTranslations("common");
   const [state, action] = useActionState<FormState, FormData>(
     saveManagersCanApprove,
     {},
@@ -26,19 +29,13 @@ export function ApprovalsSettingForm({
           className="mt-0.5 size-4 shrink-0 accent-ink"
         />
         <span>
-          <span className="block font-semibold text-ink">
-            Team managers can approve their team’s time off
-          </span>
-          <span className="mt-0.5 block text-sm text-muted">
-            When this is off, managers still see their team’s time off, but only
-            HR and the owner decide. ShiftPilot AI decides clear cases either
-            way (if it’s on in AI settings).
-          </span>
+          <span className="block font-semibold text-ink">{t("label")}</span>
+          <span className="mt-0.5 block text-sm text-muted">{t("hint")}</span>
         </span>
       </label>
       <FormMessage error={state.error} message={state.message} />
       <div className="sm:max-w-56">
-        <SubmitButton pendingText="Saving…">Save</SubmitButton>
+        <SubmitButton pendingText={tc("saving")}>{tc("save")}</SubmitButton>
       </div>
     </form>
   );

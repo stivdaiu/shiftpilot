@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import type { UIMessage } from "ai";
+import { useLocale, useTranslations } from "next-intl";
 import {
   ArrowUp,
   BookOpen,
@@ -16,8 +17,9 @@ import type {
   HandbookSource,
   SearchHandbookResult,
 } from "@/lib/ai/policy-tools";
-import { formatRange, plural } from "@/lib/leave";
+import { formatRange } from "@/lib/leave";
 import { isDate, weekLabel } from "@/lib/schedule";
+import type { Locale } from "@/i18n/locales";
 import { Button } from "@/components/button";
 import { cn } from "@/lib/utils";
 import {
@@ -26,34 +28,37 @@ import {
 } from "@/app/(app)/time-off/assistant/actions";
 import { useAssistant } from "./assistant-context";
 
+// The questions are in the messages: assistant.suggestions.<key>.
 const SUGGESTIONS = [
-  "How many holiday days do I have left?",
-  "Can I take next Friday off?",
-  "Do I need a doctor's note when I'm sick?",
-  "Is overtime paid extra?",
-];
+  "daysLeft",
+  "nextFriday",
+  "doctorNote",
+  "overtime",
+] as const;
 
-// What the user sees while a tool runs, and after it finished.
-const TOOL_LABELS: Record<string, [string, string]> = {
-  get_holiday_balance: ["Checking your balance…", "Checked your balance"],
-  count_working_days: ["Counting working days…", "Counted working days"],
-  list_public_holidays: [
-    "Looking at public holidays…",
-    "Looked at public holidays",
-  ],
-  list_my_requests: ["Looking at your requests…", "Looked at your requests"],
-  check_team_availability: ["Checking who is off…", "Checked who is off"],
-  prepare_leave_request: ["Preparing your request…", "Prepared your request"],
-  get_my_shifts: ["Looking at your shifts…", "Looked at your shifts"],
-  get_day_schedule: ["Checking who works…", "Checked who works"],
-  get_week_schedule: ["Looking at the schedule…", "Looked at the schedule"],
-  find_cover: ["Looking for cover…", "Looked for cover"],
-  get_swaps: ["Looking at swap requests…", "Looked at swap requests"],
-  search_handbook: ["Reading the handbook…", "Read the handbook"],
-};
+// What the user sees while a tool runs, and after it finished:
+// assistant.tools.<name>.running / .done in the messages.
+const TOOLS = [
+  "get_holiday_balance",
+  "count_working_days",
+  "list_public_holidays",
+  "list_my_requests",
+  "check_team_availability",
+  "prepare_leave_request",
+  "get_my_shifts",
+  "get_day_schedule",
+  "get_week_schedule",
+  "find_cover",
+  "get_swaps",
+  "search_handbook",
+] as const;
+type ToolName = (typeof TOOLS)[number];
+const isTool = (name: string): name is ToolName =>
+  (TOOLS as readonly string[]).includes(name);
 
 // The conversation. Used in the floating panel and on the full page; both show the same chat.
 export function ChatView({ variant }: { variant: "panel" | "page" }) {
+  const t = useTranslations("assistant");
   const { chat, busy, ask, newChat, pastIds } = useAssistant();
   const { messages, status, stop, error } = chat;
   const [input, setInput] = useState("");
@@ -93,14 +98,14 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
       >
         {messages.length === 0 ? (
           <div className="flex h-full flex-col justify-center">
-            <p className="type-display text-2xl text-ink">What do you need?</p>
+            <p className="type-display text-2xl text-ink">
+              {t("chat.emptyTitle")}
+            </p>
             <p className="mt-2 max-w-prose text-sm text-muted">
-              Ask about your holiday days, tell me which days you want off, or
-              ask about the company’s rules. I prepare requests, and you send
-              them.
+              {t("chat.emptyBody")}
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
-              {SUGGESTIONS.map((s) => (
+              {SUGGESTIONS.map((key) => t(`suggestions.${key}`)).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -119,7 +124,7 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
         )}
 
         {status === "submitted" && (
-          <p className="text-sm text-muted">Thinking…</p>
+          <p className="text-sm text-muted">{t("chat.thinking")}</p>
         )}
         {error && (
           <p
@@ -127,21 +132,21 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
             className="flex items-center gap-2 text-sm text-danger"
           >
             <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
-            {readError(error)}
+            {readError(error, t("chat.error"))}
           </p>
         )}
       </div>
 
       {messages.length > 0 && (
         <div className="flex items-center justify-between gap-3 border-t border-line px-4 py-1.5 text-xs text-muted">
-          <span>Only you can see this chat. It’s kept for 30 days.</span>
+          <span>{t("chat.private")}</span>
           <button
             type="button"
             onClick={newChat}
             className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 font-semibold text-ink hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
           >
             <Plus className="size-3.5" aria-hidden="true" />
-            New chat
+            {t("chat.newChat")}
           </button>
         </div>
       )}
@@ -154,7 +159,7 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
         className="flex items-end gap-2 border-t border-line p-3"
       >
         <label className="sr-only" htmlFor={`chat-input-${variant}`}>
-          Message
+          {t("chat.message")}
         </label>
         <textarea
           id={`chat-input-${variant}`}
@@ -169,7 +174,7 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
               send(input);
             }
           }}
-          placeholder="e.g. Can I take Friday off?"
+          placeholder={t("chat.placeholder")}
           className="max-h-40 min-h-11 flex-1 resize-none rounded-lg border border-line bg-canvas px-3 py-2.5 text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
         />
         {busy ? (
@@ -177,12 +182,16 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
             type="button"
             variant="secondary"
             onClick={() => stop()}
-            aria-label="Stop"
+            aria-label={t("chat.stop")}
           >
             <Square className="size-4" aria-hidden="true" />
           </Button>
         ) : (
-          <Button type="submit" disabled={!input.trim()} aria-label="Send">
+          <Button
+            type="submit"
+            disabled={!input.trim()}
+            aria-label={t("chat.send")}
+          >
             <ArrowUp className="size-4" aria-hidden="true" />
           </Button>
         )}
@@ -192,18 +201,17 @@ export function ChatView({ variant }: { variant: "panel" | "page" }) {
 }
 
 // The server sends JSON errors like {"error": "..."}; show just the sentence.
-function readError(error: Error) {
+function readError(error: Error, fallback: string) {
   try {
-    return (
-      (JSON.parse(error.message) as { error?: string }).error ??
-      "Something went wrong. Please try again."
-    );
+    return (JSON.parse(error.message) as { error?: string }).error ?? fallback;
   } catch {
-    return "Something went wrong. Please try again.";
+    return fallback;
   }
 }
 
 function Message({ message, past }: { message: UIMessage; past: boolean }) {
+  const t = useTranslations("assistant.tools");
+  const locale = useLocale();
   if (message.role === "user") {
     const text = message.parts
       .map((p) => (p.type === "text" ? p.text : ""))
@@ -248,7 +256,7 @@ function Message({ message, past }: { message: UIMessage; past: boolean }) {
         if (part.type === "text") {
           return (
             <p key={i} className="whitespace-pre-wrap text-ink">
-              {withCitations(part.text, numberOf)}
+              {withCitations(part.text, numberOf, locale)}
             </p>
           );
         }
@@ -265,7 +273,9 @@ function Message({ message, past }: { message: UIMessage; past: boolean }) {
             <ProposalCard key={i} proposal={result.proposal} past={past} />
           ) : null;
         }
-        const [running, done] = TOOL_LABELS[name] ?? ["Working…", "Done"];
+        const [running, done] = isTool(name)
+          ? [t(`${name}.running`), t(`${name}.done`)]
+          : [t("working"), t("done")];
         const finished =
           tool.state === "output-available" || tool.state === "output-error";
         return (
@@ -286,12 +296,16 @@ function Message({ message, past }: { message: UIMessage; past: boolean }) {
 
 // "…a doctor's note [S1]." -> "…a doctor's note ¹." with a small numbered marker.
 // Refs are numbered while rendering, so the list under the answer uses the same numbers.
-function withCitations(text: string, numberOf: (ref: string) => number | null) {
+function withCitations(
+  text: string,
+  numberOf: (ref: string) => number | null,
+  locale: Locale,
+) {
   const pieces = text
     .replace(/\s+(\[S\d)/g, "$1")
     .split(/(\[S\d+(?:\s*,\s*S\d+)*\])/g);
   return pieces.map((piece, i) => {
-    if (!/^\[S\d/.test(piece)) return withScheduleLinks(piece, i);
+    if (!/^\[S\d/.test(piece)) return withScheduleLinks(piece, i, locale);
     const numbers = [
       ...new Set(
         piece
@@ -305,7 +319,7 @@ function withCitations(text: string, numberOf: (ref: string) => number | null) {
         key={`${i}-${n}`}
         className="ml-0.5 inline-flex size-4 items-center justify-center rounded-full bg-amber/20 text-[10px] font-bold text-ink"
       >
-        <span className="sr-only">source </span>
+        <SourceLabel />
         {n}
       </sup>
     ));
@@ -314,7 +328,7 @@ function withCitations(text: string, numberOf: (ref: string) => number | null) {
 
 // "/schedule?week=2026-12-21" and "/schedule/swaps" in an answer become links. Only these
 // addresses, nothing else.
-function withScheduleLinks(text: string, key: number) {
+function withScheduleLinks(text: string, key: number, locale: Locale) {
   const links = /(\/schedule\?week=\d{4}-\d{2}-\d{2}|\/schedule\/swaps\b)/g;
   return text.split(links).map((piece, i) => {
     const swaps = piece === "/schedule/swaps";
@@ -326,23 +340,40 @@ function withScheduleLinks(text: string, key: number) {
         href={piece}
         className="font-semibold text-ink underline underline-offset-2"
       >
-        {swaps
-          ? "Swaps"
-          : isDate(week)
-            ? `Schedule, ${weekLabel(week)}`
-            : "Schedule"}
+        <ScheduleLinkText
+          swaps={swaps}
+          week={isDate(week) ? weekLabel(week, locale) : null}
+        />
       </Link>
     );
   });
 }
 
+function SourceLabel() {
+  const t = useTranslations("assistant.chat");
+  return <span className="sr-only">{t("source")} </span>;
+}
+
+function ScheduleLinkText({
+  swaps,
+  week,
+}: {
+  swaps: boolean;
+  week: string | null;
+}) {
+  const t = useTranslations("assistant.chat");
+  if (swaps) return t("swapsLink");
+  return week ? t("scheduleWeekLink", { week }) : t("scheduleLink");
+}
+
 // The handbook sections the answer used. Open one to read the exact text.
 function Sources({ sources }: { sources: HandbookSource[] }) {
+  const t = useTranslations("assistant.chat");
   return (
     <div className="mt-1 flex flex-col gap-1.5">
       <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
         <BookOpen className="size-3.5" aria-hidden="true" />
-        From the handbook
+        {t("fromHandbook")}
       </p>
       {sources.map((s, i) => (
         <details
@@ -354,14 +385,14 @@ function Sources({ sources }: { sources: HandbookSource[] }) {
               {i + 1}
             </span>
             <span className="truncate font-semibold text-ink">
-              {s.section ?? "No heading"}
+              {s.section ?? t("noHeading")}
             </span>
             <span className="truncate text-muted">{s.document}</span>
             <span className="ml-auto shrink-0 text-xs text-muted group-open:hidden">
-              Show
+              {t("show")}
             </span>
             <span className="ml-auto hidden shrink-0 text-xs text-muted group-open:inline">
-              Hide
+              {t("hide")}
             </span>
           </summary>
           <blockquote className="border-t border-line px-3 py-2.5 text-text">
@@ -382,6 +413,8 @@ function ProposalCard({
   proposal: LeaveProposal;
   past: boolean;
 }) {
+  const t = useTranslations("assistant.proposal");
+  const locale = useLocale();
   const [result, setResult] = useState<SendResult | null>(null);
   const [pending, startSending] = useTransition();
   const done = result?.ok ? result : null;
@@ -401,12 +434,15 @@ function ProposalCard({
         {proposal.leaveTypeName}
       </p>
       <p className="type-condensed mt-1 text-2xl font-semibold text-ink">
-        {formatRange(proposal.startDate, proposal.endDate, true)}
+        {formatRange(proposal.startDate, proposal.endDate, true, locale)}
       </p>
       <p className="mt-1 text-sm text-muted">
-        {plural(proposal.days, "working day")}
-        {proposal.remainingAfter !== null &&
-          `, ${plural(proposal.remainingAfter, "day")} left after`}
+        {proposal.remainingAfter !== null
+          ? t("daysAndLeft", {
+              count: proposal.days,
+              left: proposal.remainingAfter,
+            })
+          : t("days", { count: proposal.days })}
       </p>
       {proposal.note && (
         <p className="mt-2 border-l-2 border-line pl-3 text-sm text-text">
@@ -417,14 +453,16 @@ function ProposalCard({
       <div className="mt-4">
         {past && !done ? (
           <p className="text-sm text-muted">
-            Prepared earlier. See{" "}
-            <Link
-              href="/time-off"
-              className="font-semibold text-ink underline underline-offset-2"
-            >
-              Time off
-            </Link>{" "}
-            to check if it was sent.
+            {t.rich("earlier", {
+              link: (chunks) => (
+                <Link
+                  href="/time-off"
+                  className="font-semibold text-ink underline underline-offset-2"
+                >
+                  {chunks}
+                </Link>
+              ),
+            })}
           </p>
         ) : done ? (
           <p
@@ -454,7 +492,7 @@ function ProposalCard({
               )
             }
           >
-            {pending ? "Sending…" : "Send request"}
+            {pending ? t("sending") : t("send")}
           </Button>
         )}
         {result && !result.ok && (

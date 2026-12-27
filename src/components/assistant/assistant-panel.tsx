@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Maximize2, Sparkles, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { useAssistant } from "./assistant-context";
 import { ChatView } from "./chat-view";
@@ -14,6 +15,7 @@ const FOCUSABLE =
 // Keyboard: Ctrl+K / ⌘K opens or closes it, Esc closes it, Tab stays inside while it's open,
 // and closing puts the focus back where it was.
 export function AssistantPanel() {
+  const t = useTranslations("assistant");
   const { isOpen, open, close, onFullPage, busy } = useAssistant();
   const dialogRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
@@ -82,7 +84,7 @@ export function AssistantPanel() {
             returnFocusTo.current = launcherRef.current;
             open();
           }}
-          aria-label="Open ShiftPilot Assistant (Ctrl+K)"
+          aria-label={t("open")}
           aria-keyshortcuts="Control+K Meta+K"
           className="fixed bottom-24 right-4 z-40 flex items-center gap-2 rounded-full bg-panel py-3 pl-3 pr-4 font-semibold text-white shadow-lg ring-1 ring-amber/40 transition hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber lg:bottom-6 lg:right-6"
         >
@@ -92,7 +94,7 @@ export function AssistantPanel() {
               aria-hidden="true"
             />
           </span>
-          <span className="hidden sm:inline">ShiftPilot Assistant</span>
+          <span className="hidden sm:inline">{t("name")}</span>
         </button>
       )}
 
@@ -113,13 +115,13 @@ export function AssistantPanel() {
               <span className="flex size-7 items-center justify-center rounded-md bg-amber text-on-amber">
                 <Sparkles className="size-3.5" aria-hidden="true" />
               </span>
-              ShiftPilot Assistant
+              {t("name")}
             </h2>
             <div className="flex items-center gap-1">
               <Link
                 href="/time-off/assistant"
                 onClick={close}
-                aria-label="Open full page"
+                aria-label={t("fullPage")}
                 className="rounded-md p-2 text-muted hover:bg-canvas hover:text-ink"
               >
                 <Maximize2 className="size-4" aria-hidden="true" />
@@ -127,7 +129,7 @@ export function AssistantPanel() {
               <button
                 type="button"
                 onClick={close}
-                aria-label="Close (Esc)"
+                aria-label={t("close")}
                 className="rounded-md p-2 text-muted hover:bg-canvas hover:text-ink"
               >
                 <X className="size-5" aria-hidden="true" />

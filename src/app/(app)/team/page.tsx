@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { FileSpreadsheet, UserPlus } from "lucide-react";
+import { getTranslations } from "next-intl/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
 import { listEmployees, listMyTeam, listTeams } from "@/lib/team-server";
@@ -30,18 +31,18 @@ export default async function TeamPage({ searchParams }: Props) {
     canManage ? listTeams() : Promise.resolve([]),
   ]);
   const invited = employees.filter((e) => e.status === "invited").length;
+  const t = await getTranslations("team.page");
 
   return (
     <div className="mx-auto w-full max-w-5xl px-5 py-8 lg:px-10 lg:py-12">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="type-display text-3xl">Team</h1>
+          <h1 className="type-display text-3xl">{t("title")}</h1>
           <p className="mt-2 text-muted">
-            {employees.length} {employees.length === 1 ? "person" : "people"}
-            {canManage &&
-              `, ${teams.length} ${teams.length === 1 ? "team" : "teams"}`}
-            {invited > 0 && `, ${invited} still to join`}
-            {me.role === "manager" && ". You see yourself and your team."}
+            {t("people", { count: employees.length })}
+            {canManage && `, ${t("teams", { count: teams.length })}`}
+            {invited > 0 && `, ${t("toJoin", { count: invited })}`}
+            {me.role === "manager" && t("managerNote")}
           </p>
         </div>
         {canManage && (
@@ -51,11 +52,11 @@ export default async function TeamPage({ searchParams }: Props) {
               className={buttonClasses({ variant: "secondary" })}
             >
               <FileSpreadsheet className="size-4" aria-hidden="true" />
-              Import from Excel
+              {t("import")}
             </Link>
             <Link href="/team/new" className={buttonClasses()}>
               <UserPlus className="size-4" aria-hidden="true" />
-              Add employee
+              {t("add")}
             </Link>
           </div>
         )}
@@ -63,14 +64,14 @@ export default async function TeamPage({ searchParams }: Props) {
 
       {canManage && (
         <nav
-          aria-label="Team views"
+          aria-label={t("views")}
           className="mt-6 flex gap-1 border-b border-line"
         >
           <Tab href="/team" active={tab === "people"}>
-            People
+            {t("tabPeople")}
           </Tab>
           <Tab href="/team?tab=teams" active={tab === "teams"}>
-            Teams
+            {t("tabTeams")}
             <span className="rounded-full bg-canvas px-2 text-xs text-muted">
               {teams.length}
             </span>

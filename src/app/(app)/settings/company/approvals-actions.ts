@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getTranslations } from "next-intl/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import type { FormState } from "@/app/(auth)/actions";
@@ -10,9 +11,10 @@ export async function saveManagersCanApprove(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const t = await getTranslations("settings.company.approvals");
   const me = await getCurrentEmployee();
   if (!me || (me.role !== "owner" && me.role !== "hr"))
-    return { error: "Only the owner or HR can change this." };
+    return { error: t("onlyOwnerHr") };
   const on = formData.get("managersCanApprove") === "on";
 
   const supabase = await createClient();
@@ -20,11 +22,7 @@ export async function saveManagersCanApprove(
     .from("companies")
     .update({ managers_can_approve: on })
     .eq("id", me.company.id);
-  if (error) return { error: "Couldn’t save. Please try again." };
+  if (error) return { error: (await getTranslations("errors"))("saveFailed") };
   revalidatePath("/", "layout");
-  return {
-    message: on
-      ? "Saved. Managers approve their own team’s time off."
-      : "Saved. Only HR and the owner decide time off now.",
-  };
+  return { message: on ? t("savedOn") : t("savedOff") };
 }

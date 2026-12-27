@@ -7,6 +7,7 @@ const mail = (
   overrides: Partial<Parameters<typeof notificationEmail>[0]> = {},
 ) =>
   notificationEmail({
+    locale: "en",
     to: "ana@example.com",
     subject: "Approved: Annual leave, 28–31 Dec",
     body: "By Marco",
@@ -71,6 +72,13 @@ describe("notificationEmail", () => {
   it("turns line breaks in the body into <br>", () => {
     expect(mail({ body: "Line 1\nLine 2" }).html).toContain("Line 1<br>Line 2");
   });
+
+  it("writes its own texts in the language of the person who gets it", () => {
+    const e = mail({ locale: "sq" });
+    expect(e.html).toContain('<html lang="sq">');
+    expect(e.html).toContain(">Hapni ShiftPilot</a>");
+    expect(e.text).toContain("Çregjistrohuni: https://app.example.com/");
+  });
 });
 
 describe("appLink", () => {
@@ -91,6 +99,7 @@ describe("appLink", () => {
 describe("inviteEmail", () => {
   it("links the button to the invite and says who invited them", () => {
     const e = inviteEmail({
+      locale: "en",
       to: "ana@example.com",
       token: "t0k3n",
       companyName: "Café Tirana",
@@ -101,5 +110,17 @@ describe("inviteEmail", () => {
     expect(e.html).toContain("&lt;Stiv&gt; invited you");
     expect(e.html).not.toContain("<Stiv>");
     expect(e.headers).toBeUndefined(); // no account yet, so nothing to unsubscribe from
+  });
+
+  it("is in the language of the person who invites", () => {
+    const e = inviteEmail({
+      locale: "it",
+      to: "ana@example.com",
+      token: "t0k3n",
+      companyName: "Café Tirana",
+      invitedBy: "Marco",
+    });
+    expect(e.subject).toBe("Unisciti a Café Tirana su ShiftPilot");
+    expect(e.text).toContain("Marco ti ha invitato in Café Tirana");
   });
 });

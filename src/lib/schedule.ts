@@ -4,6 +4,7 @@
 //   each person has a REGULAR WEEK that repeats; a planner can change ONE day,
 //   or change the regular week from a date. Approved time off always wins.
 
+import { intlLocale, type Locale } from "@/i18n/locales";
 import type { Role } from "@/lib/team";
 
 export type ShiftColor = "morning" | "evening" | "night" | "other";
@@ -68,22 +69,30 @@ export type ShiftInput = {
 // "team" in the URL: a team id, or "none" for the people without a team.
 export const NO_TEAM = "none";
 
-export const WEEKDAYS = [
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-  "Sunday",
-] as const;
+// The colours' names are in the messages: schedule.colors.<color>.
+export const SHIFT_COLORS: ShiftColor[] = [
+  "morning",
+  "evening",
+  "night",
+  "other",
+];
 
-export const COLOR_LABELS: Record<ShiftColor, string> = {
-  morning: "Morning",
-  evening: "Evening",
-  night: "Night",
-  other: "Other",
-};
+// ISO weekdays, Monday first (the week starts on Monday in all our languages).
+export const ISO_WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
+
+// "Monday" / "e hënë" / "lunedì" (or "Mon" / "Hën" / "lun" with "short").
+export function weekdayName(
+  isoWeekday: number,
+  locale: Locale,
+  width: "long" | "short" = "long",
+) {
+  // 2026-01-05 is a Monday
+  return formatDate(
+    addDays("2026-01-05", isoWeekday - 1),
+    { weekday: width },
+    locale,
+  );
+}
 
 // Same look as the landing page's roster: amber morning, violet evening, blue night.
 export const COLOR_CLASSES: Record<ShiftColor, string> = {
@@ -135,21 +144,28 @@ export const isDate = (s: string | undefined): s is string =>
 export const weekDays = (start: string) =>
   Array.from({ length: 7 }, (_, i) => addDays(start, i));
 
-export function formatDate(day: string, opts: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...opts }).format(
-    parse(day),
-  );
+export function formatDate(
+  day: string,
+  opts: Intl.DateTimeFormatOptions,
+  locale: Locale,
+) {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
+    timeZone: "UTC",
+    ...opts,
+  }).format(parse(day));
 }
 
-// "21–27 Dec 2026", "28 Dec 2026 – 3 Jan 2027"
-export function weekLabel(start: string) {
+// "21–27 Dec 2026", "28 Dec 2026 – 3 Jan 2027" (in the user's language)
+export function weekLabel(start: string, locale: Locale) {
   const end = addDays(start, 6);
+  const f = (day: string, o: Intl.DateTimeFormatOptions) =>
+    formatDate(day, o, locale);
   const full = { day: "numeric", month: "short", year: "numeric" } as const;
   if (start.slice(0, 4) !== end.slice(0, 4))
-    return `${formatDate(start, full)} – ${formatDate(end, full)}`;
+    return `${f(start, full)} – ${f(end, full)}`;
   if (start.slice(0, 7) !== end.slice(0, 7))
-    return `${formatDate(start, { day: "numeric", month: "short" })} – ${formatDate(end, full)}`;
-  return `${formatDate(start, { day: "numeric" })}–${formatDate(end, full)}`;
+    return `${f(start, { day: "numeric", month: "short" })} – ${f(end, full)}`;
+  return `${f(start, { day: "numeric" })}–${f(end, full)}`;
 }
 
 // "08:00:00" from the database -> "08:00" (24:00 stays 24:00)
@@ -179,18 +195,27 @@ export function weeklyHours(
   return Math.round(shiftHours(shift.start, shift.end) * days * 2) / 2;
 }
 
-// "8h", "7.5h"
-export const formatHours = (h: number) => `${Math.round(h * 10) / 10}h`;
+// "8h", "7.5h" ("7,5h" in Albanian and Italian)
+export const formatHours = (h: number, locale: Locale) =>
+  `${new Intl.NumberFormat(intlLocale(locale), { maximumFractionDigits: 1 }).format(Math.round(h * 10) / 10)}h`;
 
 // A time input can't show 24:00, so midnight is "00:00" there. Both mean the same
 // to the database: an end at or before the start is the next day.
 export const toInputTime = (t: string) => (t === "24:00" ? "00:00" : t);
 
-// "Today", "Tomorrow", "Wed 23 Dec"
-export function relativeDay(day: string, today: string) {
-  if (day === today) return "Today";
-  if (day === addDays(today, 1)) return "Tomorrow";
-  return formatDate(day, { weekday: "short", day: "numeric", month: "short" });
+// "Today", "Tomorrow", "Wed 23 Dec" ("Sot", "Nesër", "mër 23 dhj"; "Oggi", "Domani", …)
+export function relativeDay(day: string, today: string, locale: Locale) {
+  if (day === today || day === addDays(today, 1)) {
+    const word = new Intl.RelativeTimeFormat(intlLocale(locale), {
+      numeric: "auto",
+    }).format(day === today ? 0 : 1, "day");
+    return word.charAt(0).toLocaleUpperCase(intlLocale(locale)) + word.slice(1);
+  }
+  return formatDate(
+    day,
+    { weekday: "short", day: "numeric", month: "short" },
+    locale,
+  );
 }
 
 // The person form's simple view of a regular week: ONE shift type and the days with a shift.

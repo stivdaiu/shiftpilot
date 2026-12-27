@@ -1,14 +1,8 @@
 import { redirect } from "next/navigation";
 import { LogOut } from "lucide-react";
+import { getTranslations } from "next-intl/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { logout } from "@/app/(auth)/actions";
-
-const ROLE_LABELS = {
-  owner: "Owner",
-  hr: "HR",
-  manager: "Manager",
-  employee: "Employee",
-} as const;
 
 function initials(name: string) {
   return name
@@ -24,6 +18,7 @@ function initials(name: string) {
 export async function UserMenu({ compact = false }: { compact?: boolean }) {
   const employee = await getCurrentEmployee();
   if (!employee) redirect("/onboarding");
+  const t = await getTranslations("common");
 
   return (
     <div className="flex items-center gap-3 collapsed:flex-col">
@@ -40,7 +35,10 @@ export async function UserMenu({ compact = false }: { compact?: boolean }) {
             {employee.fullName}
           </p>
           <p className="truncate text-xs text-muted">
-            {ROLE_LABELS[employee.role]} at {employee.company.name}
+            {t("roleAt", {
+              role: t(`roles.${employee.role}`),
+              company: employee.company.name,
+            })}
           </p>
         </div>
       )}
@@ -50,7 +48,7 @@ export async function UserMenu({ compact = false }: { compact?: boolean }) {
           className="flex size-9 items-center justify-center rounded-md text-muted transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-amber"
         >
           <LogOut className="size-[18px]" aria-hidden="true" />
-          <span className="sr-only">Log out</span>
+          <span className="sr-only">{t("logOut")}</span>
         </button>
       </form>
     </div>

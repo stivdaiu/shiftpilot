@@ -1,5 +1,16 @@
 import "server-only";
+import { createTranslator } from "next-intl";
 import type { Email } from "@/lib/email/send";
+import { messagesFor } from "@/i18n/messages";
+import type { Locale } from "@/i18n/locales";
+
+// The email's own texts (button, footer) in the language of the person who gets it.
+const texts = (locale: Locale) =>
+  createTranslator({
+    locale,
+    messages: messagesFor(locale),
+    namespace: "email",
+  });
 
 // One layout for every email: wordmark, heading, text, one button, footer.
 // Inline CSS only. No text or background colours outside the button, so mail apps
@@ -24,18 +35,20 @@ export function appLink(path: string) {
 }
 
 function render({
+  locale,
   heading,
   body,
   button,
   footer,
 }: {
+  locale: Locale;
   heading: string;
   body: string | null;
   button: { label: string; url: string };
   footer: { label: string; url?: string }[];
 }) {
   const html = `<!DOCTYPE html>
-<html lang="en">
+<html lang="${locale}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -74,8 +87,9 @@ ${
   return { html, text };
 }
 
-// The same text as the notification in the bell.
+// The same text as the notification in the bell (already in their language).
 export function notificationEmail(e: {
+  locale: Locale;
   to: string;
   subject: string;
   body: string | null;
@@ -83,6 +97,7 @@ export function notificationEmail(e: {
   companyName: string;
   unsubscribeToken: string;
 }): Email {
+  const t = texts(e.locale);
   const unsubscribe = appLink(
     `/api/email/unsubscribe?t=${encodeURIComponent(e.unsubscribeToken)}`,
   );
@@ -90,13 +105,14 @@ export function notificationEmail(e: {
     to: e.to,
     subject: e.subject,
     ...render({
+      locale: e.locale,
       heading: e.subject,
       body: e.body,
-      button: { label: "Open ShiftPilot", url: appLink(e.link) },
+      button: { label: t("open"), url: appLink(e.link) },
       footer: [
         { label: e.companyName },
-        { label: "Email settings", url: appLink("/settings#email") },
-        { label: "Unsubscribe", url: unsubscribe },
+        { label: t("settings"), url: appLink("/settings#email") },
+        { label: t("unsubscribe"), url: unsubscribe },
       ],
     }),
     headers: {
@@ -107,27 +123,29 @@ export function notificationEmail(e: {
 }
 
 // They have no account yet, so there are no email settings to link to.
+// In the language of the person who invites (the invited person has no settings yet).
 export function inviteEmail(e: {
+  locale: Locale;
   to: string;
   token: string;
   companyName: string;
   invitedBy: string;
 }): Email {
-  const subject = `Join ${e.companyName} on ShiftPilot`;
+  const t = texts(e.locale);
+  const company = e.companyName;
+  const subject = t("invite.subject", { company });
   return {
     to: e.to,
     subject,
     ...render({
+      locale: e.locale,
       heading: subject,
-      body: `${e.invitedBy} invited you to ${e.companyName} on ShiftPilot, where you see your shifts and ask for time off.\nSet your password to start. The link works once and expires in 7 days.`,
+      body: t("invite.body", { company, inviter: e.invitedBy }),
       button: {
-        label: `Join ${e.companyName}`,
+        label: t("invite.button", { company }),
         url: appLink(`/invite/${encodeURIComponent(e.token)}`),
       },
-      footer: [
-        { label: e.companyName },
-        { label: "Not expecting this? You can ignore this email." },
-      ],
+      footer: [{ label: company }, { label: t("invite.ignore") }],
     }),
   };
 }

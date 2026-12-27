@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import { X } from "lucide-react";
 
 // A panel over the page. Escape, × or a click outside closes it.
@@ -14,6 +15,7 @@ export function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const t = useTranslations("common");
   return (
     <dialog
       // open as a modal as soon as it's on the page (Escape closes it)
@@ -34,7 +36,7 @@ export function Modal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t("close")}
             className="flex size-8 items-center justify-center rounded-md text-muted hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-amber"
           >
             <X className="size-4" aria-hidden="true" />

@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
 import { buttonClasses } from "@/components/button";
 import { FormMessage } from "@/components/form-message";
@@ -20,12 +21,13 @@ import {
 export function useSwapPanel() {
   const [shift, setShift] = useState<DayShift | null>(null);
   const [options, setOptions] = useState<SwapOptions | null>(null); // null while loading
+  const t = useTranslations("swaps.panel");
 
   function openSwap(s: DayShift) {
     setShift(s);
     setOptions(null);
     loadSwapOptions().then(setOptions, () =>
-      setOptions({ error: "Couldn't load your team. Please try again." }),
+      setOptions({ error: t("loadFailed") }),
     );
   }
 
@@ -46,15 +48,21 @@ export function SwapTrigger({
   several?: boolean;
   onClick: () => void;
 }) {
+  const t = useTranslations("swaps.panel");
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label={`Swap or give away this shift${several ? `: ${shift.start}–${shift.end}` : ""}`}
+      aria-label={
+        several
+          ? t("triggerLabelTimes", { start: shift.start, end: shift.end })
+          : t("triggerLabel")
+      }
       className="inline-flex h-7 items-center gap-1 self-start rounded-md px-1.5 text-xs font-semibold text-muted transition hover:bg-canvas hover:text-ink focus-visible:outline-2 focus-visible:outline-amber"
     >
       <ArrowLeftRight className="size-3" aria-hidden="true" />
-      Swap{several && ` ${shift.start}`}
+      {t("trigger")}
+      {several && ` ${shift.start}`}
     </button>
   );
 }
@@ -89,20 +97,20 @@ function SwapPanel({
   options: SwapOptions | null;
   onClose: () => void;
 }) {
+  const t = useTranslations("swaps.panel");
+  const locale = useLocale();
   return (
     <Modal
-      title="Swap or give away"
-      subtitle={shiftLabel(shift)}
+      title={t("title")}
+      subtitle={shiftLabel(shift, locale)}
       onClose={onClose}
     >
       {options === null ? (
-        <p className="text-sm text-muted">Loading…</p>
+        <p className="text-sm text-muted">{t("loading")}</p>
       ) : options.error ? (
         <FormMessage error={options.error} />
       ) : !options.colleagues?.length ? (
-        <p className="text-sm text-muted">
-          There’s no one else in your team to ask yet.
-        </p>
+        <p className="text-sm text-muted">{t("nobody")}</p>
       ) : (
         <SwapForm
           shift={shift}
@@ -114,18 +122,8 @@ function SwapPanel({
   );
 }
 
-const KINDS = [
-  {
-    value: "give_away",
-    title: "Give away",
-    text: "Someone else takes this shift.",
-  },
-  {
-    value: "swap",
-    title: "Swap",
-    text: "You take one of their shifts instead.",
-  },
-] as const;
+// The texts are in the messages: swaps.panel.kinds.<value>.
+const KINDS = ["give_away", "swap"] as const;
 
 function SwapForm({
   shift,
@@ -136,6 +134,9 @@ function SwapForm({
   colleagues: SwapColleague[];
   onClose: () => void;
 }) {
+  const t = useTranslations("swaps.panel");
+  const tc = useTranslations("common");
+  const locale = useLocale();
   const [kind, setKind] = useState<"give_away" | "swap">("give_away");
   const [colleagueId, setColleagueId] = useState("");
   const [theirShift, setTheirShift] = useState("");
@@ -164,35 +165,37 @@ function SwapForm({
       <input type="hidden" name="start" value={shift.start} />
 
       <fieldset className="grid gap-2 sm:grid-cols-2">
-        <legend className="sr-only">What do you want to do?</legend>
+        <legend className="sr-only">{t("what")}</legend>
         {KINDS.map((k) => (
           <label
-            key={k.value}
+            key={k}
             className={cn(
               "flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 focus-within:ring-2 focus-within:ring-amber/50",
-              kind === k.value ? "border-ink" : "border-line hover:bg-canvas",
+              kind === k ? "border-ink" : "border-line hover:bg-canvas",
             )}
           >
             <input
               type="radio"
               name="kind"
-              value={k.value}
-              checked={kind === k.value}
-              onChange={() => setKind(k.value)}
+              value={k}
+              checked={kind === k}
+              onChange={() => setKind(k)}
               className="mt-1 accent-amber"
             />
             <span>
               <span className="block text-sm font-semibold text-ink">
-                {k.title}
+                {t(`kinds.${k}.title`)}
               </span>
-              <span className="block text-sm text-muted">{k.text}</span>
+              <span className="block text-sm text-muted">
+                {t(`kinds.${k}.text`)}
+              </span>
             </span>
           </label>
         ))}
       </fieldset>
 
       <Select
-        label={kind === "swap" ? "Swap with" : "Who can take it?"}
+        label={kind === "swap" ? t("swapWith") : t("whoCanTake")}
         name="colleague"
         required={kind === "swap"}
         value={colleagueId}
@@ -202,7 +205,7 @@ function SwapForm({
         }}
       >
         <option value="">
-          {kind === "swap" ? "Choose a colleague" : "Anyone in my team"}
+          {kind === "swap" ? t("chooseColleague") : t("anyone")}
         </option>
         {colleagues.map((c) => (
           <option key={c.id} value={c.id}>
@@ -213,7 +216,7 @@ function SwapForm({
 
       {kind === "swap" && colleague && (
         <Select
-          label="For which of their shifts?"
+          label={t("whichShift")}
           name="theirShift"
           required
           disabled={nothingToSwap}
@@ -221,11 +224,11 @@ function SwapForm({
           onChange={(e) => setTheirShift(e.target.value)}
         >
           <option value="">
-            {nothingToSwap ? "No shifts in the next 4 weeks" : "Choose a shift"}
+            {nothingToSwap ? t("noShifts") : t("chooseShift")}
           </option>
           {colleague.shifts.map((s) => (
             <option key={`${s.day}|${s.start}`} value={`${s.day}|${s.start}`}>
-              {shiftLabel(s)}
+              {shiftLabel(s, locale)}
             </option>
           ))}
         </Select>
@@ -233,21 +236,19 @@ function SwapForm({
 
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-semibold text-ink">
-          Note <span className="font-normal text-muted">(optional)</span>
+          {t("note")}{" "}
+          <span className="font-normal text-muted">{tc("optional")}</span>
         </span>
         <textarea
           name="note"
           maxLength={300}
           rows={2}
-          placeholder="e.g. I have an exam that morning"
+          placeholder={t("notePlaceholder")}
           className="rounded-md border border-line bg-surface px-3 py-2 text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
         />
       </label>
 
-      <p className="text-sm text-muted">
-        Your colleague accepts, then a manager approves. Your schedule changes
-        only after approval.
-      </p>
+      <p className="text-sm text-muted">{t("how")}</p>
 
       <FormMessage error={state.error} />
 
@@ -257,14 +258,14 @@ function SwapForm({
           disabled={pending || nothingToSwap}
           className={buttonClasses()}
         >
-          {pending ? "Sending…" : "Send request"}
+          {pending ? tc("sending") : t("send")}
         </button>
         <button
           type="button"
           onClick={onClose}
           className={buttonClasses({ variant: "ghost" })}
         >
-          Cancel
+          {tc("cancel")}
         </button>
       </div>
     </form>

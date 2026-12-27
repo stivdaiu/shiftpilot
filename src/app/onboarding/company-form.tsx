@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useTranslations } from "next-intl";
 import { createCompany } from "./actions";
 import type { FormState } from "@/app/(auth)/actions";
 import { Field } from "@/components/field";
@@ -8,6 +9,7 @@ import { FormMessage } from "@/components/form-message";
 import { SubmitButton } from "@/components/submit-button";
 
 export function CompanyForm({ defaultName }: { defaultName: string }) {
+  const t = useTranslations("onboarding.company");
   const [state, formAction] = useActionState<FormState, FormData>(
     createCompany,
     {},
@@ -16,21 +18,19 @@ export function CompanyForm({ defaultName }: { defaultName: string }) {
   return (
     <form action={formAction} className="mt-8 flex flex-col gap-5">
       <Field
-        label="Company name"
+        label={t("name")}
         name="companyName"
         placeholder="Café Tirana"
         required
       />
       <Field
-        label="Your full name"
+        label={t("ownerName")}
         name="ownerName"
         defaultValue={defaultName}
         required
       />
       <FormMessage error={state.error} />
-      <SubmitButton pendingText="Creating company…">
-        Create company
-      </SubmitButton>
+      <SubmitButton pendingText={t("pending")}>{t("submit")}</SubmitButton>
     </form>
   );
 }

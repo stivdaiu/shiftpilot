@@ -1,7 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
-import { COUNTRIES, WEEKDAYS, type CompanySettings } from "@/lib/company";
+import { useLocale, useTranslations } from "next-intl";
+import { COUNTRIES, countryName, type CompanySettings } from "@/lib/company";
+import { ISO_WEEKDAYS, weekdayName } from "@/lib/schedule";
 import type { FormState } from "@/app/(auth)/actions";
 import { Field } from "@/components/field";
 import { FormMessage } from "@/components/form-message";
@@ -31,7 +33,14 @@ export function CompanySettingsForm({
   canEdit = true,
   detectTimezone = false,
 }: Props) {
+  const t = useTranslations("settings.company.form");
+  const locale = useLocale();
   const [state, formAction] = useActionState(action, {});
+  // Country names in the user's language, in that language's alphabetical order.
+  const countries = COUNTRIES.map((c) => ({
+    code: c.code,
+    name: countryName(c.code, locale),
+  })).sort((a, b) => a.name.localeCompare(b.name, locale));
   const timezoneRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
@@ -49,7 +58,7 @@ export function CompanySettingsForm({
     <form action={formAction} className="flex flex-col gap-6">
       <fieldset disabled={!canEdit} className="flex flex-col gap-6">
         <Field
-          label="Company name"
+          label={t("name")}
           name="name"
           defaultValue={initial.name}
           required
@@ -57,13 +66,15 @@ export function CompanySettingsForm({
 
         <div className="grid gap-6 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-semibold text-ink">Country</span>
+            <span className="text-sm font-semibold text-ink">
+              {t("country")}
+            </span>
             <select
               name="countryCode"
               defaultValue={initial.countryCode}
               className={selectClasses}
             >
-              {COUNTRIES.map((c) => (
+              {countries.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name}
                 </option>
@@ -72,7 +83,9 @@ export function CompanySettingsForm({
           </label>
 
           <label className="flex flex-col gap-1.5">
-            <span className="text-sm font-semibold text-ink">Time zone</span>
+            <span className="text-sm font-semibold text-ink">
+              {t("timezone")}
+            </span>
             <select
               ref={timezoneRef}
               name="timezone"
@@ -85,20 +98,18 @@ export function CompanySettingsForm({
                 </option>
               ))}
             </select>
-            <span className="text-xs text-muted">
-              Shift times and reminders use this time zone.
-            </span>
+            <span className="text-xs text-muted">{t("timezoneHint")}</span>
           </label>
         </div>
 
         <Field
-          label="Holiday days per year"
+          label={t("leaveDays")}
           name="annualLeaveDays"
           type="number"
           min={0}
           max={60}
           defaultValue={initial.annualLeaveDays}
-          hint="The default for new employees. Match it to your contracts and local labour law. You can change it per person."
+          hint={t("leaveDaysHint")}
           className="max-w-32"
           required
         />
@@ -108,24 +119,24 @@ export function CompanySettingsForm({
             className="text-sm font-semibold text-ink"
             id="working-days-label"
           >
-            Working days
+            {t("workingDays")}
           </span>
           <div
             role="group"
             aria-labelledby="working-days-label"
             className="flex flex-wrap gap-2"
           >
-            {WEEKDAYS.map((day) => (
-              <label key={day.value} className="cursor-pointer">
+            {ISO_WEEKDAYS.map((day) => (
+              <label key={day} className="cursor-pointer">
                 <input
                   type="checkbox"
                   name="workingDays"
-                  value={day.value}
-                  defaultChecked={initial.workingDays.includes(day.value)}
+                  value={day}
+                  defaultChecked={initial.workingDays.includes(day)}
                   className="peer sr-only"
                 />
                 <span
-                  title={day.long}
+                  title={weekdayName(day, locale)}
                   className={cn(
                     "type-condensed flex h-11 w-14 items-center justify-center rounded-md border text-base font-semibold transition",
                     "border-line bg-surface text-muted",
@@ -134,14 +145,12 @@ export function CompanySettingsForm({
                     "peer-disabled:cursor-not-allowed peer-disabled:opacity-60",
                   )}
                 >
-                  {day.short}
+                  {weekdayName(day, locale, "short")}
                 </span>
               </label>
             ))}
           </div>
-          <span className="text-xs text-muted">
-            The days your business is open and needs staff.
-          </span>
+          <span className="text-xs text-muted">{t("workingDaysHint")}</span>
         </div>
       </fieldset>
 

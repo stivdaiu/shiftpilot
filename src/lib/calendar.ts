@@ -1,3 +1,4 @@
+import { intlLocale, type Locale } from "@/i18n/locales";
 import type { LeaveStatus } from "@/lib/leave";
 import type { Role } from "@/lib/team";
 
@@ -15,7 +16,11 @@ export type Month = {
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 // `param` is "2027-01" from the URL; anything else falls back to the month of `today`.
-export function monthFrom(param: string | undefined, today: string): Month {
+export function monthFrom(
+  param: string | undefined,
+  today: string,
+  locale: Locale,
+): Month {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(param ?? "");
   const year = match ? Number(match[1]) : Number(today.slice(0, 4));
   const month = match ? Number(match[2]) - 1 : Number(today.slice(5, 7)) - 1;
@@ -29,7 +34,7 @@ export function monthFrom(param: string | undefined, today: string): Month {
 
   return {
     key: key(first),
-    label: new Intl.DateTimeFormat("en-GB", {
+    label: new Intl.DateTimeFormat(intlLocale(locale), {
       timeZone: "UTC",
       month: "long",
       year: "numeric",

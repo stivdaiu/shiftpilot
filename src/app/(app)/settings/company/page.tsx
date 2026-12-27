@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { getTranslations } from "next-intl/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { getCompanySettings } from "@/lib/company-server";
 import { CompanySettingsForm } from "@/components/company/company-settings-form";
@@ -13,20 +14,20 @@ export default async function CompanySettingsPage() {
     redirect("/settings");
 
   const settings = await getCompanySettings(employee.company.id);
+  const t = await getTranslations("settings");
+  const tc = await getTranslations("common");
 
   return (
     <div className="mx-auto w-full max-w-3xl px-5 py-8 lg:px-10 lg:py-12">
-      <h1 className="type-display text-3xl">Settings</h1>
+      <h1 className="type-display text-3xl">{t("account.title")}</h1>
       <SettingsTabs active="company" showCompany />
-      <p className="mt-6 text-muted">
-        These apply to everyone at your company.
-      </p>
+      <p className="mt-6 text-muted">{t("company.intro")}</p>
       <section className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8">
         <CompanySettingsForm
           action={saveSettings}
           initial={settings}
-          submitLabel="Save changes"
-          pendingLabel="Saving…"
+          submitLabel={t("company.saveChanges")}
+          pendingLabel={tc("saving")}
           canEdit
         />
       </section>
@@ -36,10 +37,10 @@ export default async function CompanySettingsPage() {
         className="mt-6 rounded-xl border border-line bg-surface p-5 sm:p-8"
       >
         <h2 id="approvals-heading" className="font-semibold text-ink">
-          Who approves time off
+          {t("company.approvals.heading")}
         </h2>
         <p className="mt-1 text-sm text-muted">
-          HR and the owner can always decide. Nobody decides their own request.
+          {t("company.approvals.intro")}
         </p>
         <div className="mt-4">
           <ApprovalsSettingForm

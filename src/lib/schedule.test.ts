@@ -70,15 +70,20 @@ describe("mondayOf", () => {
 
 describe("weekLabel", () => {
   it("shows one month as a range of days", () => {
-    expect(weekLabel("2026-12-21")).toBe("21–27 Dec 2026");
+    expect(weekLabel("2026-12-21", "en")).toBe("21–27 Dec 2026");
   });
 
   it("names both months when the week crosses one", () => {
-    expect(weekLabel("2026-11-30")).toBe("30 Nov – 6 Dec 2026");
+    expect(weekLabel("2026-11-30", "en")).toBe("30 Nov – 6 Dec 2026");
   });
 
   it("names both years when the week crosses one", () => {
-    expect(weekLabel("2026-12-28")).toBe("28 Dec 2026 – 3 Jan 2027");
+    expect(weekLabel("2026-12-28", "en")).toBe("28 Dec 2026 – 3 Jan 2027");
+  });
+
+  it("uses the month names of the language", () => {
+    expect(weekLabel("2026-12-21", "it")).toBe("21–27 dic 2026");
+    expect(weekLabel("2026-12-21", "sq")).toMatch(/^21–27 dhj 2026$/);
   });
 });
 
@@ -93,9 +98,14 @@ describe("time formatting", () => {
   });
 
   it("writes hours with at most one decimal", () => {
-    expect(formatHours(8)).toBe("8h");
-    expect(formatHours(7.5)).toBe("7.5h");
-    expect(formatHours(4.75)).toBe("4.8h");
+    expect(formatHours(8, "en")).toBe("8h");
+    expect(formatHours(7.5, "en")).toBe("7.5h");
+    expect(formatHours(4.75, "en")).toBe("4.8h");
+  });
+
+  it("writes the decimal comma in Albanian and Italian", () => {
+    expect(formatHours(7.5, "sq")).toBe("7,5h");
+    expect(formatHours(7.5, "it")).toBe("7,5h");
   });
 
   it("shows midnight as 00:00 in a time input", () => {
@@ -104,9 +114,17 @@ describe("time formatting", () => {
   });
 
   it("says today and tomorrow, then the date", () => {
-    expect(relativeDay("2026-12-21", "2026-12-21")).toBe("Today");
-    expect(relativeDay("2026-12-22", "2026-12-21")).toBe("Tomorrow");
-    expect(relativeDay("2026-12-23", "2026-12-21")).toMatch(/^Wed,? 23 Dec$/);
+    expect(relativeDay("2026-12-21", "2026-12-21", "en")).toBe("Today");
+    expect(relativeDay("2026-12-22", "2026-12-21", "en")).toBe("Tomorrow");
+    expect(relativeDay("2026-12-23", "2026-12-21", "en")).toMatch(
+      /^Wed,? 23 Dec$/,
+    );
+  });
+
+  it("says today and tomorrow in the language", () => {
+    expect(relativeDay("2026-12-21", "2026-12-21", "it")).toBe("Oggi");
+    expect(relativeDay("2026-12-22", "2026-12-21", "it")).toBe("Domani");
+    expect(relativeDay("2026-12-21", "2026-12-21", "sq")).toBe("Sot");
   });
 });
 

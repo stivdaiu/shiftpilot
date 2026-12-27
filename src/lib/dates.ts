@@ -1,5 +1,7 @@
 // Small date helpers that respect the company's time zone.
 
+import { intlLocale, type Locale } from "@/i18n/locales";
+
 // Today's date (year, month, day) as it is in the given time zone.
 export function todayIn(timeZone: string) {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -43,23 +45,31 @@ export function timeIn(timeZone: string) {
   }).format(new Date());
 }
 
-export function formatDay(d: Date, options: Intl.DateTimeFormatOptions) {
-  return new Intl.DateTimeFormat("en-GB", {
+export function formatDay(
+  d: Date,
+  options: Intl.DateTimeFormatOptions,
+  locale: Locale,
+) {
+  return new Intl.DateTimeFormat(intlLocale(locale), {
     timeZone: "UTC",
     ...options,
   }).format(d);
 }
 
-// "just now", "5 min. ago", "3 hr. ago", "yesterday", "3 days ago", "2 wk. ago"
-// or, with "long": "5 minutes ago", "3 hours ago", "2 weeks ago"
+// "now", "5 min ago", "3 hr ago", "yesterday", "3 days ago", "2 wk ago"
+// or, with "long": "5 minutes ago", "3 hours ago", "2 weeks ago". In the user's language.
 export function timeAgo(
   iso: string,
   now: number,
-  style: "short" | "long" = "short",
+  style: "short" | "long",
+  locale: Locale,
 ) {
-  const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto", style });
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(locale), {
+    numeric: "auto",
+    style,
+  });
   const minutes = (new Date(iso).getTime() - now) / 60_000;
-  if (minutes > -1) return "just now";
+  if (minutes > -1) return rtf.format(0, "second"); // "now"
   if (minutes > -60) return rtf.format(Math.round(minutes), "minute");
   const hours = minutes / 60;
   if (hours > -24) return rtf.format(Math.round(hours), "hour");

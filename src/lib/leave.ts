@@ -1,17 +1,16 @@
 import { z } from "zod";
 import type { BadgeTone } from "@/components/badge";
+import { intlLocale, type Locale } from "@/i18n/locales";
 import type { Role } from "@/lib/team";
 
 export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
 
-export const LEAVE_STATUS_BADGE: Record<
-  LeaveStatus,
-  { label: string; tone: BadgeTone }
-> = {
-  pending: { label: "Waiting", tone: "amber" },
-  approved: { label: "Approved", tone: "leaf" },
-  rejected: { label: "Rejected", tone: "danger" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
+// The names are in the messages: timeOff.status.<status>.
+export const LEAVE_STATUS_TONE: Record<LeaveStatus, BadgeTone> = {
+  pending: "amber",
+  approved: "leaf",
+  rejected: "danger",
+  cancelled: "neutral",
 };
 
 export type LeaveType = { id: string; name: string; usesBalance: boolean };
@@ -61,28 +60,34 @@ export type LeaveRequest = {
 
 export type Holiday = { day: string; name: string };
 
+// The messages are keys of "errors" in messages/*.json, shown in the user's language.
 export const leaveRequestSchema = z
   .object({
-    leaveTypeId: z.uuid("Choose a type of leave"),
-    startDate: z.iso.date("Choose the first day"),
-    endDate: z.iso.date("Choose the last day"),
-    note: z
-      .string()
-      .trim()
-      .max(500, "Keep the note under 500 characters")
-      .optional(),
+    leaveTypeId: z.uuid("leaveType"),
+    startDate: z.iso.date("firstDay"),
+    endDate: z.iso.date("lastDay"),
+    note: z.string().trim().max(500, "note500").optional(),
   })
   .refine((r) => r.endDate >= r.startDate, {
-    message: "The last day must be on or after the first day",
+    message: "lastBeforeFirst",
     path: ["endDate"],
   });
 
-// "12 Aug" or "12–16 Aug 2027" style labels. Dates are plain YYYY-MM-DD strings.
-export function formatRange(start: string, end: string, withYear = false) {
+// "12 Aug" or "12–16 Aug 2027" style labels, in the user's language.
+// Dates are plain YYYY-MM-DD strings.
+export function formatRange(
+  start: string,
+  end: string,
+  withYear: boolean,
+  locale: Locale,
+) {
   const s = new Date(start + "T00:00:00Z");
   const e = new Date(end + "T00:00:00Z");
   const fmt = (d: Date, o: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", ...o }).format(d);
+    new Intl.DateTimeFormat(intlLocale(locale), {
+      timeZone: "UTC",
+      ...o,
+    }).format(d);
   const year = withYear ? { year: "numeric" as const } : {};
   if (start === end)
     return fmt(s, {
@@ -99,9 +104,6 @@ export function formatRange(start: string, end: string, withYear = false) {
   }
   return `${fmt(s, { day: "numeric", month: "short" })} – ${fmt(e, { day: "numeric", month: "short", ...year })}`;
 }
-
-export const plural = (n: number, word: string) =>
-  `${n} ${word}${n === 1 ? "" : "s"}`;
 export type ApprovalItem = {
   id: string;
   employeeName: string;

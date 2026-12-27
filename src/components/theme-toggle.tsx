@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { Moon, Sun } from "lucide-react";
+import { useTranslations } from "next-intl";
 import {
   THEME_EVENT,
   THEME_STORAGE_KEY,
@@ -34,9 +35,10 @@ function getServerSnapshot(): Theme {
 
 // Switches between light and dark. Same look and size as the notifications bell.
 export function ThemeToggle() {
+  const t = useTranslations("common.theme");
   const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const next: Theme = theme === "dark" ? "light" : "dark";
-  const label = `Switch to ${next} theme`;
+  const label = next === "dark" ? t("toDark") : t("toLight");
   const Icon = theme === "dark" ? Sun : Moon;
 
   function toggle() {

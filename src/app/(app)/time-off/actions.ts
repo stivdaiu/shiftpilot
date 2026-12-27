@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
+import { getTranslations } from "next-intl/server";
+import { errorText, dbText } from "@/i18n/server";
 import { createClient } from "@/lib/supabase/server";
 import { flushOutbox } from "@/lib/email/outbox";
 import { getCurrentEmployee } from "@/lib/auth";
@@ -10,11 +12,13 @@ import { getBalance } from "@/lib/leave-server";
 import type { FormState } from "@/app/(auth)/actions";
 import { decideWithAi, outcomeMessage } from "@/lib/ai/leave-decider";
 
-// Messages from the database rules (P0001) are written for people, so we show them as they are.
-function friendly(error: { code?: string; message: string }) {
-  if (error.code === "P0001" || error.code === "P0002") return error.message;
-  if (error.code === "42501") return "You're not allowed to do this.";
-  return "Something went wrong. Please try again.";
+// Messages from the database rules (P0001) are written for people: shown in the user's language.
+async function friendly(error: { code?: string; message: string }) {
+  if (error.code === "P0001" || error.code === "P0002")
+    return dbText(error.message);
+  const t = await getTranslations("errors");
+  if (error.code === "42501") return t("notAllowed");
+  return t("generic");
 }
 
 export type Preview = {
@@ -35,14 +39,15 @@ export async function previewLeave(
     startDate,
     endDate,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success)
+    return { error: await errorText(parsed.error.issues[0].message) };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("count_leave_days", {
     from_day: startDate,
     to_day: endDate,
   });
-  if (error) return { error: friendly(error) };
+  if (error) return { error: await friendly(error) };
 
   if (!usesBalance) return { days: data as number };
   const year = Number(startDate.slice(0, 4));
@@ -59,7 +64,7 @@ export async function requestLeave(
   formData: FormData,
 ): Promise<FormState> {
   const me = await getCurrentEmployee();
-  if (!me) return { error: "Please log in again." };
+  if (!me) return { error: await errorText("loginAgain") };
 
   const parsed = leaveRequestSchema.safeParse({
     leaveTypeId: formData.get("leaveTypeId"),
@@ -67,7 +72,8 @@ export async function requestLeave(
     endDate: formData.get("endDate"),
     note: formData.get("note")?.toString() || undefined,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  if (!parsed.success)
+    return { error: await errorText(parsed.error.issues[0].message) };
 
   const r = parsed.data;
   const supabase = await createClient();
@@ -77,7 +83,7 @@ export async function requestLeave(
     to_day: r.endDate,
     request_note: r.note ?? null,
   });
-  if (error) return { error: friendly(error) };
+  if (error) return { error: await friendly(error) };
 
   // If HR turned on AI approvals, ShiftPilot AI decides now (or passes it to a person).
   const outcome = await decideWithAi(requestId as string);
@@ -85,8 +91,8 @@ export async function requestLeave(
 
   revalidatePath("/time-off", "layout");
   return outcome?.status === "rejected"
-    ? { notice: outcomeMessage(outcome) }
-    : { message: outcomeMessage(outcome) };
+    ? { notice: await outcomeMessage(outcome) }
+    : { message: await outcomeMessage(outcome) };
 }
 
 export async function cancelLeave(
@@ -96,10 +102,11 @@ export async function cancelLeave(
   const id = formData.get("requestId")?.toString() ?? "";
   const supabase = await createClient();
   const { error } = await supabase.rpc("cancel_leave", { request: id });
-  if (error) return { error: friendly(error) };
+  if (error) return { error: await friendly(error) };
   after(flushOutbox);
   revalidatePath("/time-off");
-  return { message: "Request cancelled." };
+  const t = await getTranslations("timeOff.done");
+  return { message: t("cancelled") };
 }
 
 // The employee asks a person to review a decision ShiftPilot AI made.
@@ -115,10 +122,11 @@ export async function requestHumanReview(
     request: id,
     comment,
   });
-  if (error) return { error: friendly(error) };
+  if (error) return { error: await friendly(error) };
   after(flushOutbox);
   revalidatePath("/time-off", "layout");
-  return { message: "Sent to your manager for review." };
+  const t = await getTranslations("timeOff.done");
+  return { message: t("reviewSent") };
 }
 
 // The owner marks days off: approved right away, no balance, visible to everyone on the calendar.
@@ -126,13 +134,13 @@ export async function markDaysOff(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
+  const t = await getTranslations("timeOff");
   const me = await getCurrentEmployee();
-  if (!me || me.role !== "owner")
-    return { error: "Only the owner can mark days off." };
+  if (!me || me.role !== "owner") return { error: t("errors.ownerOnly") };
   const from = formData.get("startDate")?.toString() ?? "";
   const to = formData.get("endDate")?.toString() || from;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to))
-    return { error: "Choose the first and last day." };
+    return { error: t("errors.firstAndLast") };
 
   const supabase = await createClient();
   const { data: id, error } = await supabase.rpc("mark_days_off", {
@@ -142,10 +150,8 @@ export async function markDaysOff(
   });
   if (error || !id)
     return {
-      error: error ? friendly(error) : "Couldn't save. Please try again.",
+      error: error ? await friendly(error) : await errorText("saveFailed"),
     };
   revalidatePath("/time-off", "layout");
-  return {
-    message: "Marked as off. Everyone can see it on the team calendar.",
-  };
+  return { message: t("done.markedOff") };
 }

@@ -4,23 +4,19 @@ import type { BadgeTone } from "@/components/badge";
 export type Role = "owner" | "hr" | "manager" | "employee";
 export type Status = "invited" | "active" | "inactive";
 
-export const ROLE_LABELS: Record<Role, string> = {
-  owner: "Owner",
-  hr: "HR",
-  manager: "Manager",
-  employee: "Employee",
-};
+// The roles' names are in the messages: common.roles.<role>.
 
 // Owner and HR are company-wide (never in a team). Where a team name is shown,
 // they get their role instead of an empty space or "No team".
+// `roleName` gives a role's name in the user's language.
 export const COMPANY_WIDE: Role[] = ["owner", "hr"];
 export function teamOrRole(
   team: string | null | undefined,
   role: Role | null | undefined,
+  roleName: (role: "owner" | "hr") => string,
 ): string | null {
   if (team) return team;
-  if (role === "owner") return "Owner";
-  if (role === "hr") return "HR";
+  if (role === "owner" || role === "hr") return roleName(role);
   return null;
 }
 
@@ -34,18 +30,14 @@ export type TeamInfo = {
 };
 
 // Roles HR can give. "Owner" is not offered: there's one owner, who created the company.
-export const ASSIGNABLE_ROLES = [
-  { value: "employee", label: "Employee" },
-  { value: "manager", label: "Manager" },
-  { value: "hr", label: "HR" },
-] as const;
+export const ASSIGNABLE_ROLES = ["employee", "manager", "hr"] as const;
 
-export const STATUS_BADGE: Record<Status, { label: string; tone: BadgeTone }> =
-  {
-    invited: { label: "Invited", tone: "amber" },
-    active: { label: "Active", tone: "leaf" },
-    inactive: { label: "Inactive", tone: "neutral" },
-  };
+// The names are in the messages: team.status.<status>.
+export const STATUS_TONE: Record<Status, BadgeTone> = {
+  invited: "amber",
+  active: "leaf",
+  inactive: "neutral",
+};
 
 export type Employee = {
   id: string;
@@ -64,6 +56,8 @@ export type Employee = {
   hasLogin: boolean;
 };
 
+// The messages below are keys of "errors" in messages/*.json, shown in the user's language.
+
 // "" from an empty input becomes undefined, so optional fields stay optional.
 const optional = <T extends z.ZodType>(schema: T) =>
   z.preprocess(
@@ -72,29 +66,26 @@ const optional = <T extends z.ZodType>(schema: T) =>
   );
 
 const employeeFields = z.object({
-  fullName: z.string().trim().min(2, "Enter the person's full name").max(100),
-  email: z.email("Enter a valid email").transform((e) => e.toLowerCase()),
-  phone: optional(z.string().trim().max(30, "Phone number is too long")),
-  jobTitle: optional(z.string().trim().max(60, "Job title is too long")),
-  role: z.enum(
-    ["employee", "manager", "hr"],
-    "Role must be Employee, Manager or HR",
-  ),
-  teamId: optional(z.uuid("Choose a team from the list")), // the person form: a team picked from the list
-  teamName: optional(z.string().trim().max(100, "Team name is too long")), // the Excel import: a team's name
+  fullName: z.string().trim().min(2, "fullName").max(100),
+  email: z.email("email").transform((e) => e.toLowerCase()),
+  phone: optional(z.string().trim().max(30, "phoneLong")),
+  jobTitle: optional(z.string().trim().max(60, "jobTitleLong")),
+  role: z.enum(["employee", "manager", "hr"], "role"),
+  teamId: optional(z.uuid("teamFromList")), // the person form: a team picked from the list
+  teamName: optional(z.string().trim().max(100, "teamNameLong")), // the Excel import: a team's name
   contractHours: z.coerce
-    .number("Enter weekly hours")
-    .min(0, "Hours can't be negative")
-    .max(80, "Maximum is 80 hours")
-    .multipleOf(0.5, "Use whole or half hours"),
+    .number("hoursRequired")
+    .min(0, "hoursNegative")
+    .max(80, "hours80")
+    .multipleOf(0.5, "halfHours"),
   annualLeaveDays: optional(
     z.coerce
-      .number("Enter a number of days")
-      .int("Use whole days")
-      .min(0, "Holiday days can't be negative")
-      .max(60, "Maximum is 60 days"),
+      .number("daysRequired")
+      .int("wholeDays")
+      .min(0, "notNegative")
+      .max(60, "days60"),
   ),
-  startDate: optional(z.iso.date("Enter a valid date")), // only from the Excel import
+  startDate: optional(z.iso.date("date")), // only from the Excel import
 });
 
 // Employees and managers always belong to a team. HR is company-wide.
@@ -106,13 +97,13 @@ const hasTeam = (e: { role: string; teamId?: string; teamName?: string }) =>
 export const employeeSchema = employeeFields
   .omit({ contractHours: true, annualLeaveDays: true, startDate: true })
   .refine(hasTeam, {
-    message: "Choose a team",
+    message: "chooseTeam",
     path: ["teamId"],
   });
 
 // The Excel import: the team is given by name, and must already exist.
 export const importEmployeeSchema = employeeFields.refine(hasTeam, {
-  message: "Choose a team (add it on the Team page first)",
+  message: "chooseTeamFirst",
   path: ["teamName"],
 });
 

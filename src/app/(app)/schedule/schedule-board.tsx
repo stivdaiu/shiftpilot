@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { Info, Plus, StickyNote, TriangleAlert, X } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
 import { buttonClasses } from "@/components/button";
 import { Field } from "@/components/field";
@@ -15,10 +16,11 @@ import {
   formatDate,
   formatHours,
   formatShift,
+  ISO_WEEKDAYS,
   shiftHours,
   toInputTime,
+  weekdayName,
   weekdayOf,
-  WEEKDAYS,
   type ScheduleDay,
   type SchedulePerson,
   type ScheduleWarning,
@@ -54,6 +56,8 @@ type WeekTarget = {
 // Everyone can ask to swap their own shifts, from today on.
 export function ScheduleBoard(props: Props) {
   const { days, today, people, editable, templates } = props;
+  const t = useTranslations("schedule.board");
+  const locale = useLocale();
   const [dayTarget, setDayTarget] = useState<DayTarget | null>(null);
   const [weekTarget, setWeekTarget] = useState<WeekTarget | null>(null);
   const [phoneDay, setPhoneDay] = useState(
@@ -91,8 +95,7 @@ export function ScheduleBoard(props: Props) {
       <WarningSummary warnings={props.warnings} people={people} />
       {editable && !hasRegular && (
         <p className="mt-4 rounded-md border border-line bg-surface px-4 py-3 text-sm text-text">
-          Click a name to set their regular week. It repeats every week by
-          itself.
+          {t("clickName")}
         </p>
       )}
 
@@ -112,7 +115,7 @@ export function ScheduleBoard(props: Props) {
                 scope="col"
                 className="px-4 py-2 text-left font-semibold text-muted"
               >
-                Person
+                {t("person")}
               </th>
               {days.map((d) => (
                 <DayHeader
@@ -126,7 +129,7 @@ export function ScheduleBoard(props: Props) {
                 scope="col"
                 className="px-3 py-2 text-right font-semibold text-muted"
               >
-                Hours
+                {t("hours")}
               </th>
             </tr>
           </thead>
@@ -173,7 +176,7 @@ export function ScheduleBoard(props: Props) {
       <div className="mt-4 md:hidden">
         <div
           role="group"
-          aria-label="Choose a day"
+          aria-label={t("chooseDay")}
           className="grid grid-cols-7 gap-1"
         >
           {days.map((d) => (
@@ -190,21 +193,21 @@ export function ScheduleBoard(props: Props) {
                 props.holidays[d] && "bg-amber/10",
               )}
             >
-              {formatDate(d, { weekday: "short" })}
+              {formatDate(d, { weekday: "short" }, locale)}
               <span
                 className={cn(
                   "type-condensed mt-0.5 flex size-7 items-center justify-center rounded-full text-base font-bold",
                   d === today ? "bg-ink text-surface" : "text-ink",
                 )}
               >
-                {formatDate(d, { day: "numeric" })}
+                {formatDate(d, { day: "numeric" }, locale)}
               </span>
             </button>
           ))}
         </div>
         {props.holidays[phoneDay] && (
           <p className="mt-3 rounded-md bg-amber/10 px-3 py-2 text-sm text-ink">
-            Public holiday: {props.holidays[phoneDay]}
+            {t("publicHoliday", { name: props.holidays[phoneDay] })}
           </p>
         )}
         <ul className="mt-3 flex flex-col gap-2">
@@ -250,12 +253,12 @@ export function ScheduleBoard(props: Props) {
       )}
       {weekTarget && (
         <Modal
-          title="Regular week"
+          title={t("regularWeek")}
           subtitle={weekTarget.person.name}
           onClose={() => setWeekTarget(null)}
         >
           {weekTarget.week === null ? (
-            <p className="text-sm text-muted">Loading…</p>
+            <p className="text-sm text-muted">{t("loading")}</p>
           ) : weekTarget.error ? (
             <FormMessage error={weekTarget.error} />
           ) : (
@@ -284,6 +287,7 @@ function DayHeader({
   today: string;
   holiday?: string;
 }) {
+  const locale = useLocale();
   return (
     <th
       scope="col"
@@ -293,7 +297,7 @@ function DayHeader({
       )}
     >
       <span className="block text-xs text-muted">
-        {formatDate(day, { weekday: "short" })}
+        {formatDate(day, { weekday: "short" }, locale)}
       </span>
       <span
         className={cn(
@@ -301,7 +305,7 @@ function DayHeader({
           day === today ? "bg-ink text-surface" : "text-ink",
         )}
       >
-        {formatDate(day, { day: "numeric", month: "short" })}
+        {formatDate(day, { day: "numeric", month: "short" }, locale)}
       </span>
       {holiday && (
         <span className="mt-0.5 block truncate text-[11px] font-medium text-ink">
@@ -321,6 +325,8 @@ function PersonName({
   meId: string;
   onOpen?: (p: SchedulePerson) => void;
 }) {
+  const t = useTranslations("schedule.board");
+  const tc = useTranslations("common");
   const content = (
     <>
       <span
@@ -331,11 +337,11 @@ function PersonName({
       >
         {person.name}
         {person.id === meId && (
-          <span className="font-normal text-muted"> (you)</span>
+          <span className="font-normal text-muted"> {t("you")}</span>
         )}
       </span>
       {person.role === "manager" && (
-        <span className="block text-xs text-muted">Manager</span>
+        <span className="block text-xs text-muted">{tc("roles.manager")}</span>
       )}
     </>
   );
@@ -343,8 +349,8 @@ function PersonName({
     <button
       type="button"
       onClick={() => onOpen(person)}
-      title="Regular week"
-      aria-label={`${person.name}: regular week`}
+      title={t("regularWeek")}
+      aria-label={t("regularWeekOf", { name: person.name })}
       className="block min-w-0 max-w-full rounded-md text-left underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-amber"
     >
       {content}
@@ -363,6 +369,8 @@ function HoursCell({
   days: string[];
   warnings: ScheduleWarning[];
 }) {
+  const t = useTranslations("schedule.board");
+  const locale = useLocale();
   const planned = days.reduce(
     (sum, d) =>
       sum + (person.days[d]?.shifts.reduce((h, s) => h + s.hours, 0) ?? 0),
@@ -377,18 +385,18 @@ function HoursCell({
   return (
     <span className="block text-right">
       <span className="type-condensed block font-semibold text-ink">
-        {formatHours(planned)}
+        {formatHours(planned, locale)}
         {person.contractHours !== null && (
           <span className="font-normal text-muted">
             {" "}
-            / {formatHours(person.contractHours)}
+            / {formatHours(person.contractHours, locale)}
           </span>
         )}
       </span>
       {over > 0 && (
         <span className="flex items-center justify-end gap-1 text-xs text-muted">
           <Info className="size-3 shrink-0 text-night" aria-hidden="true" />
-          {formatHours(over)} over contract
+          {t("overContract", { hours: formatHours(over, locale) })}
         </span>
       )}
       {others.map((w) => (
@@ -415,11 +423,13 @@ function DayCell({
   onOpen?: (person: SchedulePerson, day: string) => void;
   onSwap?: (shift: DayShift) => void; // only on my own shifts, from today on
 }) {
-  const dayName = formatDate(day, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
+  const t = useTranslations("schedule.board");
+  const locale = useLocale();
+  const dayName = formatDate(
+    day,
+    { weekday: "short", day: "numeric", month: "short" },
+    locale,
+  );
 
   // Approved time off wins: the shift is gone by itself, nothing to plan.
   if (info.timeOff) {
@@ -437,25 +447,27 @@ function DayCell({
           .map(
             (s) =>
               formatShift(s) +
-              (swapFor(s.start).active ? " (swap requested)" : ""),
+              (swapFor(s.start).active ? ` ${t("swapRequested")}` : ""),
           )
           .join(", ")
       : info.dayOff
-        ? "day off"
+        ? t("dayOffLower")
         : info.holiday
-          ? `public holiday, ${info.holiday}`
-          : "nothing planned";
+          ? t("holidayLower", { name: info.holiday })
+          : t("nothing");
   const content = (
     <span className="flex flex-col gap-1">
       {info.holiday && (
         <span className="block rounded-[4px] bg-canvas px-2 py-1.5 text-left text-xs font-medium text-muted ring-1 ring-inset ring-line">
           {info.holiday}
-          <span className="block text-[11px] font-normal">public holiday</span>
+          <span className="block text-[11px] font-normal">
+            {t("publicHolidayLower")}
+          </span>
         </span>
       )}
       {info.dayOff && (
         <span className="block rounded-[4px] border border-dashed border-line px-2 py-1 text-xs font-medium text-muted">
-          Day off
+          {t("dayOff")}
         </span>
       )}
       {info.shifts.map((s, i) => (
@@ -480,9 +492,12 @@ function DayCell({
       {info.changed && (
         <span className="flex items-center gap-1 text-[11px] font-medium text-muted">
           <span className="size-1.5 rounded-full bg-amber" aria-hidden="true" />
-          Changed
+          {t("changed")}
           {info.note && (
-            <StickyNote className="size-3" aria-label={`Note: ${info.note}`} />
+            <StickyNote
+              className="size-3"
+              aria-label={t("noteLabel", { note: info.note })}
+            />
           )}
         </span>
       )}
@@ -500,7 +515,11 @@ function DayCell({
         <button
           type="button"
           onClick={() => onOpen(person, day)}
-          aria-label={`${person.name}, ${dayName}: ${summary}${info.changed ? " (changed)" : ""}. Change this day`}
+          aria-label={t(info.changed ? "cellLabelChanged" : "cellLabel", {
+            name: person.name,
+            day: dayName,
+            summary,
+          })}
           title={info.note ?? undefined}
           className="block w-full rounded-[5px] text-left transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-amber"
         >
@@ -564,9 +583,11 @@ function WarningSummary({
   warnings: ScheduleWarning[];
   people: SchedulePerson[];
 }) {
+  const t = useTranslations("schedule.board");
+  const locale = useLocale();
   if (warnings.length === 0) return null;
   const name = (id: string) =>
-    people.find((p) => p.id === id)?.name ?? "Someone";
+    people.find((p) => p.id === id)?.name ?? t("someone");
   const conflicts = warnings.filter((w) => w.kind === "conflict");
   const others = warnings.filter((w) => w.kind !== "conflict");
   const row = (w: ScheduleWarning, i: number) => (
@@ -574,8 +595,8 @@ function WarningSummary({
       <span className="font-semibold text-ink">{name(w.employeeId)}</span>
       <span className="text-muted">
         {w.day
-          ? formatDate(w.day, { weekday: "short", day: "numeric" })
-          : "Week"}
+          ? formatDate(w.day, { weekday: "short", day: "numeric" }, locale)
+          : t("week")}
       </span>
       <span>{w.message}</span>
     </li>
@@ -584,12 +605,12 @@ function WarningSummary({
     <details className="group mt-4 rounded-xl border border-line bg-surface">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-night focus-visible:outline-2 focus-visible:outline-amber">
         <Info className="size-4" aria-hidden="true" />
-        {warnings.length} note{warnings.length === 1 ? "" : "s"}
+        {t("notes", { count: warnings.length })}
         <span className="ml-auto text-xs font-normal text-muted group-open:hidden">
-          Show
+          {t("show")}
         </span>
         <span className="ml-auto hidden text-xs font-normal text-muted group-open:inline">
-          Hide
+          {t("hide")}
         </span>
       </summary>
       <div className="flex flex-col gap-3 border-t border-line px-4 py-3 text-sm text-text">
@@ -597,7 +618,7 @@ function WarningSummary({
           <div>
             <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-amber">
               <TriangleAlert className="size-3.5" aria-hidden="true" />
-              Needs a look
+              {t("needsLook")}
             </p>
             <ul className="flex flex-col gap-1.5">{conflicts.map(row)}</ul>
           </div>
@@ -624,6 +645,7 @@ function ShiftList({
   templates: ShiftTemplate[];
   compact?: boolean;
 }) {
+  const t = useTranslations("schedule.board");
   const set = (i: number, patch: Partial<ShiftInput>) =>
     onChange(value.map((s, j) => (j === i ? { ...s, ...patch } : s)));
 
@@ -641,33 +663,33 @@ function ShiftList({
         >
           <div className={cn(!compact && "col-span-2 sm:col-span-1")}>
             <Select
-              label="Shift type"
+              label={t("shiftType")}
               value={s.templateId ?? ""}
               onChange={(e) => {
-                const t = templates.find((x) => x.id === e.target.value);
+                const type = templates.find((x) => x.id === e.target.value);
                 set(
                   i,
-                  t
+                  type
                     ? {
-                        templateId: t.id,
-                        start: t.start,
-                        end: toInputTime(t.end),
+                        templateId: type.id,
+                        start: type.start,
+                        end: toInputTime(type.end),
                       }
                     : { templateId: null },
                 );
               }}
               className="h-10"
             >
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({formatShift(t)})
+              {templates.map((type) => (
+                <option key={type.id} value={type.id}>
+                  {type.name} ({formatShift(type)})
                 </option>
               ))}
-              <option value="">Custom times</option>
+              <option value="">{t("customTimes")}</option>
             </Select>
           </div>
           <Field
-            label="Start"
+            label={t("start")}
             type="time"
             required
             value={s.start}
@@ -677,7 +699,7 @@ function ShiftList({
             className="type-condensed h-10"
           />
           <Field
-            label="End"
+            label={t("end")}
             type="time"
             required
             value={s.end}
@@ -687,7 +709,7 @@ function ShiftList({
           <button
             type="button"
             onClick={() => onChange(value.filter((_, j) => j !== i))}
-            aria-label={`Remove shift ${i + 1}`}
+            aria-label={t("removeShift", { n: i + 1 })}
             className="mb-1 flex size-8 items-center justify-center rounded-md text-muted hover:bg-danger/10 hover:text-danger focus-visible:outline-2 focus-visible:outline-amber"
           >
             <X className="size-4" aria-hidden="true" />
@@ -728,6 +750,9 @@ function DayPanel({
   templates: ShiftTemplate[];
   onClose: () => void;
 }) {
+  const t = useTranslations("schedule.board");
+  const tc = useTranslations("common");
+  const locale = useLocale();
   const [shifts, setShifts] = useState<ShiftInput[]>(
     info.shifts.map((s) => ({
       start: s.start,
@@ -746,8 +771,8 @@ function DayPanel({
 
   return (
     <Modal
-      title="Change this day"
-      subtitle={`${person.name}, ${formatDate(day, { weekday: "long", day: "numeric", month: "long" })}`}
+      title={t("changeDay")}
+      subtitle={`${person.name}, ${formatDate(day, { weekday: "long", day: "numeric", month: "long" }, locale)}`}
       onClose={onClose}
     >
       <form action={action} className="flex flex-col gap-4">
@@ -758,8 +783,8 @@ function DayPanel({
         {shifts.length === 0 ? (
           <p className="rounded-md border border-dashed border-line px-3 py-3 text-sm text-muted">
             {info.holiday
-              ? `Public holiday: ${info.holiday}. Add a shift if they work that day.`
-              : "Day off: no shifts on this day."}
+              ? t("holidayEmpty", { name: info.holiday })
+              : t("dayOffEmpty")}
           </p>
         ) : (
           <ShiftList
@@ -777,7 +802,7 @@ function DayPanel({
               className={buttonClasses({ variant: "secondary", size: "sm" })}
             >
               <Plus className="size-4" aria-hidden="true" />
-              {shifts.length === 0 ? "Add a shift" : "Add a second shift"}
+              {shifts.length === 0 ? t("addShift") : t("addSecond")}
             </button>
           )}
           {shifts.length > 0 && (
@@ -786,47 +811,45 @@ function DayPanel({
               onClick={() => setShifts([])}
               className={buttonClasses({ variant: "ghost", size: "sm" })}
             >
-              Day off
+              {t("dayOff")}
             </button>
           )}
           {shifts.length > 0 && (
             <span className="self-center text-sm text-muted">
-              {formatHours(totalHours(shifts))}
+              {formatHours(totalHours(shifts), locale)}
             </span>
           )}
         </div>
 
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold text-ink">
-            Note <span className="font-normal text-muted">(optional)</span>
+            {t("note")}{" "}
+            <span className="font-normal text-muted">{tc("optional")}</span>
           </span>
           <textarea
             name="note"
             defaultValue={info.note ?? ""}
             maxLength={200}
             rows={2}
-            placeholder="e.g. Covers for Ana"
+            placeholder={t("notePlaceholder")}
             className="rounded-md border border-line bg-surface px-3 py-2 text-ink placeholder:text-muted/70 focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
           />
         </label>
 
-        <p className="text-sm text-muted">
-          Only this day changes. The regular week stays the same. An end before
-          the start means the shift ends the next day.
-        </p>
+        <p className="text-sm text-muted">{t("onlyThisDay")}</p>
 
         <FormMessage error={state.error} />
 
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" disabled={pending} className={buttonClasses()}>
-            {pending ? "Saving…" : "Save"}
+            {pending ? tc("saving") : tc("save")}
           </button>
           <button
             type="button"
             onClick={onClose}
             className={buttonClasses({ variant: "ghost" })}
           >
-            Cancel
+            {tc("cancel")}
           </button>
           {info.changed && (
             <button
@@ -839,7 +862,7 @@ function DayPanel({
                 className: "ml-auto",
               })}
             >
-              Back to regular
+              {t("backToRegular")}
             </button>
           )}
         </div>
@@ -862,9 +885,12 @@ function RegularWeekForm({
   templates: ShiftTemplate[];
   onClose: () => void;
 }) {
+  const t = useTranslations("schedule.board");
+  const tc = useTranslations("common");
+  const locale = useLocale();
   const [week, setWeek] = useState<ShiftInput[][]>(
-    WEEKDAYS.map((_, i) =>
-      (initial[i + 1] ?? []).map((s) => ({ ...s, end: toInputTime(s.end) })),
+    ISO_WEEKDAYS.map((d) =>
+      (initial[d] ?? []).map((s) => ({ ...s, end: toInputTime(s.end) })),
     ),
   );
   const [state, action, pending] = useActionState<FormState, FormData>(
@@ -887,29 +913,33 @@ function RegularWeekForm({
       <input type="hidden" name="week" value={JSON.stringify(flat)} />
 
       <ol className="flex flex-col divide-y divide-line rounded-lg border border-line">
-        {WEEKDAYS.map((name, i) => (
+        {ISO_WEEKDAYS.map((d, i) => (
           <li
-            key={name}
+            key={d}
             className={cn(
               "flex flex-col gap-2 px-3 py-2.5",
               weekdayOf(today) === i + 1 && "bg-amber/[0.06]",
             )}
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold text-ink">{name}</span>
+              <span className="text-sm font-semibold text-ink">
+                {weekdayName(d, locale)}
+              </span>
               <span className="flex items-center gap-1">
                 {week[i].length === 0 && (
-                  <span className="mr-1 text-sm text-muted">Off</span>
+                  <span className="mr-1 text-sm text-muted">{t("off")}</span>
                 )}
                 {week[i].length < 4 && (
                   <button
                     type="button"
                     onClick={() => setDay(i, [...week[i], newShift(templates)])}
-                    aria-label={`Add a shift on ${name}`}
+                    aria-label={t("addShiftOn", {
+                      day: weekdayName(d, locale),
+                    })}
                     className={buttonClasses({ variant: "ghost", size: "sm" })}
                   >
                     <Plus className="size-4" aria-hidden="true" />
-                    {week[i].length === 0 ? "Shift" : ""}
+                    {week[i].length === 0 ? t("shift") : ""}
                   </button>
                 )}
                 {week[i].length > 0 && (
@@ -918,7 +948,7 @@ function RegularWeekForm({
                     onClick={() => setDay(i, [])}
                     className={buttonClasses({ variant: "ghost", size: "sm" })}
                   >
-                    Off
+                    {t("off")}
                   </button>
                 )}
               </span>
@@ -938,7 +968,7 @@ function RegularWeekForm({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="w-44">
           <Field
-            label="Starts on"
+            label={t("startsOn")}
             name="from"
             type="date"
             required
@@ -947,28 +977,28 @@ function RegularWeekForm({
           />
         </div>
         <span className="pb-3 text-sm text-muted">
-          {formatHours(totalHours(flat))} a week
-          {person.contractHours !== null &&
-            `, contract ${formatHours(person.contractHours)}`}
+          {person.contractHours !== null
+            ? t("weekContract", {
+                hours: formatHours(totalHours(flat), locale),
+                contract: formatHours(person.contractHours, locale),
+              })
+            : t("weekHours", { hours: formatHours(totalHours(flat), locale) })}
         </span>
       </div>
-      <p className="text-sm text-muted">
-        This repeats every week. Weeks before the start date don’t change.
-        Changed days stay as they are.
-      </p>
+      <p className="text-sm text-muted">{t("repeats")}</p>
 
       <FormMessage error={state.error} />
 
       <div className="flex flex-wrap gap-2">
         <button type="submit" disabled={pending} className={buttonClasses()}>
-          {pending ? "Saving…" : "Save"}
+          {pending ? tc("saving") : tc("save")}
         </button>
         <button
           type="button"
           onClick={onClose}
           className={buttonClasses({ variant: "ghost" })}
         >
-          Cancel
+          {tc("cancel")}
         </button>
       </div>
     </form>

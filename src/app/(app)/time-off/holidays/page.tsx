@@ -2,6 +2,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { io } from "next/cache";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
+import { getLocale, getTranslations } from "next-intl/server";
+import { intlLocale } from "@/i18n/locales";
 import { getCurrentEmployee } from "@/lib/auth";
 import { listHolidaysWithId } from "@/lib/leave-server";
 import { todayIn } from "@/lib/dates";
@@ -22,9 +24,13 @@ export default async function HolidaysPage({ searchParams }: Props) {
   const thisYear = Number(today.slice(0, 4));
   const year = /^\d{4}$/.test(yearParam ?? "") ? Number(yearParam) : thisYear;
 
-  const holidays = await listHolidaysWithId(year);
+  const [holidays, t, locale] = await Promise.all([
+    listHolidaysWithId(year),
+    getTranslations("timeOff.holidays"),
+    getLocale(),
+  ]);
   const fmt = (day: string) =>
-    new Intl.DateTimeFormat("en-GB", {
+    new Intl.DateTimeFormat(intlLocale(locale), {
       timeZone: "UTC",
       weekday: "short",
       day: "numeric",
@@ -37,14 +43,11 @@ export default async function HolidaysPage({ searchParams }: Props) {
         href="/time-off/calendar"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-muted hover:text-ink"
       >
-        <ArrowLeft className="size-4" aria-hidden="true" /> Team calendar
+        <ArrowLeft className="size-4" aria-hidden="true" /> {t("back")}
       </Link>
       <header className="mt-3">
-        <h1 className="type-display text-3xl">Public holidays</h1>
-        <p className="mt-2 text-muted">
-          These days don’t count as holiday days. Bajram dates are announced
-          each year, so check them when the government confirms.
-        </p>
+        <h1 className="type-display text-3xl">{t("title")}</h1>
+        <p className="mt-2 text-muted">{t("intro")}</p>
       </header>
 
       <section
@@ -52,11 +55,9 @@ export default async function HolidaysPage({ searchParams }: Props) {
         className="mt-8 rounded-xl border border-line bg-surface p-5 sm:p-6"
       >
         <h2 id="add-heading" className="font-semibold text-ink">
-          Add a holiday
+          {t("addTitle")}
         </h2>
-        <p className="mt-1 text-sm text-muted">
-          For example a company day off, or a day the government adds.
-        </p>
+        <p className="mt-1 text-sm text-muted">{t("addIntro")}</p>
         <div className="mt-4">
           <AddHolidayForm />
         </div>
@@ -73,17 +74,17 @@ export default async function HolidaysPage({ searchParams }: Props) {
           >
             {year}
           </h2>
-          <nav aria-label="Choose year" className="flex gap-1">
+          <nav aria-label={t("chooseYear")} className="flex gap-1">
             <Link
               href={`/time-off/holidays?year=${year - 1}`}
-              aria-label="Previous year"
+              aria-label={t("prevYear")}
               className={buttonClasses({ variant: "ghost", size: "sm" })}
             >
               <ChevronLeft className="size-4" aria-hidden="true" />
             </Link>
             <Link
               href={`/time-off/holidays?year=${year + 1}`}
-              aria-label="Next year"
+              aria-label={t("nextYear")}
               className={buttonClasses({ variant: "ghost", size: "sm" })}
             >
               <ChevronRight className="size-4" aria-hidden="true" />
@@ -91,9 +92,7 @@ export default async function HolidaysPage({ searchParams }: Props) {
           </nav>
         </div>
         {holidays.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-muted">
-            No public holidays for {year} yet. Add them above.
-          </p>
+          <p className="px-5 py-6 text-sm text-muted">{t("empty", { year })}</p>
         ) : (
           <ul className="divide-y divide-line">
             {holidays.map((h) => (

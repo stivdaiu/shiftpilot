@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getMyShifts, getWeekSchedule } from "@/lib/schedule-server";
 import { getEmployee, listTeams } from "@/lib/team-server";
 import { listSwaps } from "@/lib/swaps-server";
-import { SWAP_STATUS, type DayShift } from "@/lib/swaps";
+import type { DayShift, SwapStatus } from "@/lib/swaps";
 import {
   addDays,
   formatDate,
@@ -55,9 +55,19 @@ const swapShift = (s: DayShift) => `${withWeekday(s.day)} ${s.start}–${s.end}`
 
 const round = (h: number) => Math.round(h * 10) / 10;
 
+// The assistant's tools speak English to the AI (its replies get their language in 23c).
+const SWAP_STATUS_TEXT: Record<SwapStatus, string> = {
+  open: "Waiting for a colleague",
+  accepted: "Waiting for approval",
+  approved: "Approved",
+  declined: "Declined",
+  rejected: "Rejected",
+  cancelled: "Cancelled",
+};
+
 // "2026-12-22 (Tue)", so the AI never has to work out the weekday
 const withWeekday = (day: string) =>
-  `${day} (${formatDate(day, { weekday: "short" })})`;
+  `${day} (${formatDate(day, { weekday: "short" }, "en")})`;
 
 // Errors become a sentence the AI can pass on.
 async function orProblem<T>(run: () => Promise<T>): Promise<T | Problem> {
@@ -215,7 +225,7 @@ async function restAround(day: string, start: string, end: string) {
 function restFlag(gap: number | undefined) {
   if (gap === undefined || gap > MIN_REST_MINUTES) return "less than 11h rest";
   if (gap === 0) return "no rest: right before or after another shift";
-  return `only ${formatHours(gap / 60)} rest`;
+  return `only ${formatHours(gap / 60, "en")} rest`;
 }
 
 // `today` is the date in the company's time zone.
@@ -261,7 +271,7 @@ export function scheduleTools(me: Me, today: string) {
         orProblem(async () => ({
           swaps: (await listSwaps()).map((s) => ({
             type: s.theirs ? "swap" : "give away",
-            status: SWAP_STATUS[s.status].label,
+            status: SWAP_STATUS_TEXT[s.status],
             from: s.requesterName,
             is_users_request: s.requesterId === me.id || undefined,
             shift: swapShift(s.shift),
@@ -397,7 +407,7 @@ export function scheduleTools(me: Me, today: string) {
               flags: [
                 c.short_rest && restFlag(rest.get(c.employee_id)),
                 c.over_contract &&
-                  `would be over contract: ${formatHours(Number(c.week_hours))} of ${formatHours(Number(c.contract_hours))}`,
+                  `would be over contract: ${formatHours(Number(c.week_hours), "en")} of ${formatHours(Number(c.contract_hours), "en")}`,
                 c.pending_time_off && "has a time-off request waiting",
                 c.works_that_day && "already has another shift that day",
               ].filter((f) => f !== false),

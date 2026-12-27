@@ -6,6 +6,7 @@ import {
   useOptimistic,
   useState,
 } from "react";
+import { useTranslations } from "next-intl";
 import { CalendarPlus, Check, Copy } from "lucide-react";
 import type { FormState } from "@/app/(auth)/actions";
 import { Button, buttonClasses } from "@/components/button";
@@ -18,6 +19,7 @@ import {
 
 // Before there is a link.
 export function MakeCalendarLink() {
+  const t = useTranslations("settings.account.calendar");
   const [state, action, pending] = useActionState<FormState, FormData>(
     makeCalendarLink,
     {},
@@ -26,7 +28,7 @@ export function MakeCalendarLink() {
     <form action={action} className="flex flex-col items-start gap-3">
       <Button type="submit" disabled={pending}>
         <CalendarPlus className="size-4" aria-hidden="true" />
-        {pending ? "Making your link…" : "Make my calendar link"}
+        {pending ? t("making") : t("make")}
       </Button>
       <FormMessage error={state.error} />
     </form>
@@ -47,6 +49,7 @@ export function CalendarLink({
   teamLabel: string | null; // null = employees, who only get their own shifts
   lastUsed: string | null;
 }) {
+  const t = useTranslations("settings.account.calendar");
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -63,7 +66,7 @@ export function CalendarLink({
             readOnly
             value={url}
             onFocus={(e) => e.currentTarget.select()}
-            aria-label="Your calendar link"
+            aria-label={t("linkLabel")}
             className="type-condensed h-10 min-w-0 flex-1 rounded-md border border-line bg-canvas px-3 text-sm text-ink focus:border-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-amber/50"
           />
           <Button type="button" variant="secondary" onClick={copy}>
@@ -72,12 +75,10 @@ export function CalendarLink({
             ) : (
               <Copy className="size-4" aria-hidden="true" />
             )}
-            {copied ? "Copied" : "Copy"}
+            {copied ? t("copied") : t("copy")}
           </Button>
         </div>
-        <p className="text-xs text-muted">
-          Keep this link private: anyone with it can see these shifts.
-        </p>
+        <p className="text-xs text-muted">{t("private")}</p>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -87,10 +88,10 @@ export function CalendarLink({
           rel="noopener noreferrer"
           className={buttonClasses()}
         >
-          Add to Google Calendar
+          {t("google")}
         </a>
         <a href={webcalUrl} className={buttonClasses({ variant: "secondary" })}>
-          Add to Apple / Outlook
+          {t("apple")}
         </a>
       </div>
 
@@ -100,7 +101,7 @@ export function CalendarLink({
 
       {lastUsed && (
         <p className="text-sm text-muted">
-          Last opened by a calendar app: {lastUsed}
+          {t("lastUsed", { when: lastUsed })}
         </p>
       )}
 
@@ -150,6 +151,8 @@ function TeamCheckbox({
 }
 
 function ReplaceOrRemove({ includeTeam }: { includeTeam: boolean }) {
+  const t = useTranslations("settings.account.calendar");
+  const tc = useTranslations("common");
   const [confirming, setConfirming] = useState(false);
   const [made, make, making] = useActionState<FormState, FormData>(
     async (prev, formData) => {
@@ -173,12 +176,10 @@ function ReplaceOrRemove({ includeTeam }: { includeTeam: boolean }) {
           className="flex flex-col gap-3 rounded-md border border-amber/50 bg-amber/10 p-4"
         >
           <input type="hidden" name="withTeam" value={String(includeTeam)} />
-          <p className="text-sm text-ink">
-            Your old link stops working. Add the new one to your calendar again.
-          </p>
+          <p className="text-sm text-ink">{t("replaceWarning")}</p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={busy}>
-              {making ? "Making a new link…" : "Make a new link"}
+              {making ? t("makingNew") : t("makeNew")}
             </Button>
             <Button
               type="button"
@@ -186,7 +187,7 @@ function ReplaceOrRemove({ includeTeam }: { includeTeam: boolean }) {
               variant="ghost"
               onClick={() => setConfirming(false)}
             >
-              Cancel
+              {tc("cancel")}
             </Button>
           </div>
         </form>
@@ -199,10 +200,10 @@ function ReplaceOrRemove({ includeTeam }: { includeTeam: boolean }) {
             disabled={busy}
             onClick={() => setConfirming(true)}
           >
-            Make a new link
+            {t("makeNew")}
           </Button>
           <Button type="submit" size="sm" variant="ghost" disabled={busy}>
-            {removing ? "Removing…" : "Remove link"}
+            {removing ? t("removing") : t("remove")}
           </Button>
         </form>
       )}

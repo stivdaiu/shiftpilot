@@ -5,8 +5,9 @@ import { useState, useTransition } from "react";
 import Papa from "papaparse";
 import { readSheet } from "read-excel-file/browser";
 import { Download, FileSpreadsheet } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { rowsToRecords, type ImportRecord } from "@/lib/import";
-import { importEmployeeSchema, ROLE_LABELS } from "@/lib/team";
+import { importEmployeeSchema, type Role } from "@/lib/team";
 import { importEmployees, type ImportResult } from "./actions";
 import { Badge } from "@/components/badge";
 import { Button, buttonClasses } from "@/components/button";
@@ -23,21 +24,38 @@ async function readRows(file: File): Promise<unknown[][]> {
   return readSheet(file);
 }
 
+const ROLES: string[] = ["owner", "hr", "manager", "employee"] satisfies Role[];
+
 // Checks every row with the same rules the server uses, to show problems before importing.
-function check(records: ImportRecord[]): Checked[] {
+// `text` turns a message key ("errors.email") into a sentence in the user's language.
+function check(
+  records: ImportRecord[],
+  text: (key: string) => string,
+): Checked[] {
   const seen = new Set<string>();
   return records.map((record) => {
     const parsed = importEmployeeSchema.safeParse(record);
     if (!parsed.success)
-      return { record, error: parsed.error.issues[0].message };
+      return { record, error: text(parsed.error.issues[0].message) };
     if (seen.has(parsed.data.email))
-      return { record, error: "This email appears twice in the file" };
+      return { record, error: text("emailTwice") };
     seen.add(parsed.data.email);
     return { record };
   });
 }
 
 export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
+  const t = useTranslations("team.import");
+  const tc = useTranslations("common");
+  const te = useTranslations("errors");
+  const locale = useLocale();
+  const hasError = te.has as (key: string) => boolean;
+  const errorText = (key: string) =>
+    key === "emailTwice"
+      ? t("emailTwice")
+      : hasError(key)
+        ? te(key as "invalid")
+        : te("invalid");
   const [fileName, setFileName] = useState("");
   const [rows, setRows] = useState<Checked[]>([]);
   const [fileError, setFileError] = useState("");
@@ -57,14 +75,14 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
       const { records, missing } = rowsToRecords(await readRows(file));
       if (missing.length)
         return setFileError(
-          `The file needs these columns: ${missing.join(", ")}. Use the template.`,
+          t("missingColumns", {
+            columns: missing.map((c) => t(`columns.${c}`)).join(", "),
+          }),
         );
-      if (!records.length) return setFileError("The file has no people in it.");
-      setRows(check(records));
+      if (!records.length) return setFileError(t("noPeople"));
+      setRows(check(records, errorText));
     } catch {
-      setFileError(
-        "This file can't be read. Save it as .xlsx or .csv and try again.",
-      );
+      setFileError(t("unreadable"));
     }
   }
 
@@ -78,41 +96,47 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
     return (
       <div className="flex flex-col gap-4">
         <FormMessage
-          message={`${result.added} ${result.added === 1 ? "person was" : "people were"} added to your team.${result.added && result.notEmailed === 0 ? " Their invites were emailed." : ""}`}
+          message={
+            result.added && result.notEmailed === 0
+              ? t("addedEmailed", { count: result.added ?? 0 })
+              : t("added", { count: result.added ?? 0 })
+          }
         />
         {!!result.notEmailed && (
           <FormMessage
             notice={
               result.notEmailed === result.added
-                ? "Couldn't email the invites. Copy the links instead."
-                : `Couldn't email ${result.notEmailed} of the invites. Copy the links instead.`
+                ? t("emailFailedAll")
+                : t("emailFailedSome", { count: result.notEmailed })
             }
           />
         )}
         {!!result.skipped?.length && (
           <div className="rounded-md border border-line p-4 text-sm">
             <p className="font-semibold text-ink">
-              Not added ({result.skipped.length})
+              {t("notAdded", { count: result.skipped.length })}
             </p>
             <ul className="mt-2 flex flex-col gap-1 text-muted">
               {result.skipped.map((s) => (
                 <li key={s.line}>
-                  Line {s.line}, {s.who}: {s.reason}
+                  {t("skippedLine", {
+                    line: s.line,
+                    who: s.who,
+                    reason: s.reason,
+                  })}
                 </li>
               ))}
             </ul>
           </div>
         )}
         <p className="text-sm text-muted">
-          {result.notEmailed === 0
-            ? "To send an invite again or copy a link, open the person on the Team page."
-            : "Open each person on the Team page to create their invite link."}
+          {result.notEmailed === 0 ? t("afterEmailed") : t("afterLinks")}
         </p>
         <Link
           href="/team"
           className={buttonClasses({ className: "self-start" })}
         >
-          Go to Team
+          {t("goToTeam")}
         </Link>
       </div>
     );
@@ -128,7 +152,7 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
           })}
         >
           <FileSpreadsheet className="size-4" aria-hidden="true" />
-          {fileName ? "Choose another file" : "Choose Excel or CSV file"}
+          {fileName ? t("chooseAnother") : t("choose")}
           <input
             type="file"
             accept=".xlsx,.csv"
@@ -137,12 +161,17 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
           />
         </label>
         <a
-          href="/staff-template.csv"
+          // the column names in the user's language (all languages are read back)
+          href={
+            locale === "en"
+              ? "/staff-template.csv"
+              : `/staff-template.${locale}.csv`
+          }
           download
           className={buttonClasses({ variant: "ghost" })}
         >
           <Download className="size-4" aria-hidden="true" />
-          Download template
+          {t("template")}
         </a>
         {fileName && <span className="text-sm text-muted">{fileName}</span>}
       </div>
@@ -152,17 +181,14 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
       {rows.length > 0 && (
         <>
           <p className="text-sm text-text">
-            <strong className="text-ink">{ready.length}</strong> ready to import
-            {rows.length > ready.length && (
-              <>
-                ,{" "}
-                <strong className="text-danger">
-                  {rows.length - ready.length}
-                </strong>{" "}
-                with problems (they&apos;ll be skipped)
-              </>
-            )}
-            .
+            {t.rich(rows.length > ready.length ? "readyProblems" : "ready", {
+              ready: ready.length,
+              bad: rows.length - ready.length,
+              ok: (chunks) => <strong className="text-ink">{chunks}</strong>,
+              problem: (chunks) => (
+                <strong className="text-danger">{chunks}</strong>
+              ),
+            })}
           </p>
 
           <div className="overflow-x-auto rounded-lg border border-line">
@@ -170,34 +196,34 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
               <thead className="bg-canvas text-muted">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-semibold">
-                    Line
+                    {t("line")}
                   </th>
                   <th scope="col" className="px-3 py-2 font-semibold">
-                    Name
+                    {t("name")}
                   </th>
                   <th scope="col" className="px-3 py-2 font-semibold">
-                    Email
+                    {t("email")}
                   </th>
                   <th scope="col" className="px-3 py-2 font-semibold">
-                    Role
+                    {t("role")}
                   </th>
                   <th scope="col" className="px-3 py-2 font-semibold">
-                    Team
+                    {t("team")}
                   </th>
                   <th
                     scope="col"
                     className="px-3 py-2 text-right font-semibold"
                   >
-                    Hours
+                    {t("hours")}
                   </th>
                   <th
                     scope="col"
                     className="px-3 py-2 text-right font-semibold"
                   >
-                    Holiday days
+                    {t("holidayDays")}
                   </th>
                   <th scope="col" className="px-3 py-2 font-semibold">
-                    Check
+                    {t("check")}
                   </th>
                 </tr>
               </thead>
@@ -212,8 +238,9 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
                     </td>
                     <td className="px-3 py-2 text-text">{r.email}</td>
                     <td className="px-3 py-2 text-text">
-                      {ROLE_LABELS[r.role as keyof typeof ROLE_LABELS] ??
-                        r.role}
+                      {r.role && ROLES.includes(r.role)
+                        ? tc(`roles.${r.role as Role}`)
+                        : r.role}
                     </td>
                     <td className="px-3 py-2 text-text">{r.teamName}</td>
                     <td className="type-condensed px-3 py-2 text-right">
@@ -244,8 +271,8 @@ export function ImportForm({ companyLeaveDays }: { companyLeaveDays: number }) {
               size="lg"
             >
               {pending
-                ? "Importing…"
-                : `Import ${ready.length} ${ready.length === 1 ? "person" : "people"}`}
+                ? t("importing")
+                : t("importCount", { count: ready.length })}
             </Button>
           </div>
         </>

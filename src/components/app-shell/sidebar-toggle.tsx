@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { SIDEBAR_STORAGE_KEY as KEY } from "./sidebar-state";
 
 // The desktop sidebar can shrink to icons only. Open is the default.
@@ -33,9 +34,10 @@ function setCollapsed(collapsed: boolean) {
 }
 
 export function SidebarToggle() {
+  const t = useTranslations("nav");
   const collapsed = useSyncExternalStore(subscribe, isCollapsed, () => false);
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
-  const label = collapsed ? "Expand sidebar" : "Collapse sidebar";
+  const label = collapsed ? t("expand") : t("collapse");
 
   return (
     <button

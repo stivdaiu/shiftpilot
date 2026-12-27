@@ -9,6 +9,7 @@ import {
   useTransition,
 } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import {
   ArrowLeftRight,
   Bell,
@@ -62,6 +63,7 @@ type Dismissed = { item: NotificationItem; index: number };
 // The bell with the unread count, and the list that opens under it.
 // The list opens under the bell, to the left; on phones it spans the screen under the top bar.
 export function NotificationBell() {
+  const t = useTranslations("notifications");
   const router = useRouter();
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
@@ -128,8 +130,12 @@ export function NotificationBell() {
               );
             }
             if (change.eventType === "INSERT") {
-              const title = (change.new as { title?: string }).title ?? "";
-              setAnnouncement(`New notification: ${title}`);
+              // the newest, with its text in the user's language
+              getNotifications({ limit: 1 }).then((page) =>
+                setAnnouncement(
+                  t("announce", { title: page.items[0]?.title ?? "" }),
+                ),
+              );
               setRinging(true);
               setTimeout(() => setRinging(false), 2500);
             }
@@ -145,7 +151,7 @@ export function NotificationBell() {
       live.current = false;
       if (channel) supabase.removeChannel(channel);
     };
-  }, [employeeId, panelId, refreshCount, showList]);
+  }, [employeeId, panelId, refreshCount, showList, t]);
 
   // Fallback: check every minute while the live connection is down, and when the tab comes back.
   useEffect(() => {
@@ -275,8 +281,7 @@ export function NotificationBell() {
     });
   }
 
-  const label =
-    unread > 0 ? `Notifications, ${unread} unread` : "Notifications";
+  const label = unread > 0 ? t("labelUnread", { count: unread }) : t("title");
   const anyUnread = items?.some((n) => !n.read) ?? false;
   const anyRead = items?.some((n) => n.read) ?? false;
 
@@ -312,7 +317,7 @@ export function NotificationBell() {
         <div
           id={panelId}
           role="region"
-          aria-label="Notifications"
+          aria-label={t("title")}
           className={cn(
             "z-50 flex max-h-[min(32rem,75dvh)] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-xl",
             // phones: across the screen under the top bar; desktop: under the bell, opening to the left
@@ -320,7 +325,7 @@ export function NotificationBell() {
           )}
         >
           <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
-            <p className="font-semibold text-ink">Notifications</p>
+            <p className="font-semibold text-ink">{t("title")}</p>
             <div className="flex items-center gap-1">
               {anyUnread && (
                 <button
@@ -328,7 +333,7 @@ export function NotificationBell() {
                   onClick={markAll}
                   className={HEADER_BUTTON}
                 >
-                  Mark all as read
+                  {t("markAllRead")}
                 </button>
               )}
               {anyRead && (
@@ -337,22 +342,21 @@ export function NotificationBell() {
                   onClick={clearRead}
                   className={HEADER_BUTTON}
                 >
-                  Clear all read
+                  {t("clearRead")}
                 </button>
               )}
             </div>
           </div>
 
           {items === null ? (
-            <p className="px-4 py-8 text-center text-sm text-muted">Loading…</p>
+            <p className="px-4 py-8 text-center text-sm text-muted">
+              {t("loading")}
+            </p>
           ) : items.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
               <Bell className="size-7 text-muted" aria-hidden="true" />
-              <p className="font-semibold text-ink">You’re all caught up</p>
-              <p className="text-sm text-muted">
-                Decisions on your requests, and requests that need you, show up
-                here.
-              </p>
+              <p className="font-semibold text-ink">{t("emptyTitle")}</p>
+              <p className="text-sm text-muted">{t("emptyBody")}</p>
             </div>
           ) : (
             <div className="overflow-y-auto">
@@ -395,7 +399,7 @@ export function NotificationBell() {
                               />
                             )}
                             {!item.read && (
-                              <span className="sr-only">Unread,</span>
+                              <span className="sr-only">{t("unread")}</span>
                             )}
                             {item.ago}
                           </span>
@@ -405,7 +409,7 @@ export function NotificationBell() {
                       <button
                         type="button"
                         onClick={() => dismiss(item)}
-                        aria-label={`Dismiss: ${item.title}`}
+                        aria-label={t("dismiss", { title: item.title })}
                         className="absolute right-2 top-2.5 flex size-7 items-center justify-center rounded-md text-muted transition hover:bg-line/60 hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-amber lg:opacity-0 lg:group-hover:opacity-100"
                       >
                         <X className="size-4" aria-hidden="true" />
@@ -422,7 +426,7 @@ export function NotificationBell() {
                     disabled={loadingMore}
                     className={cn(HEADER_BUTTON, "px-4 py-1.5")}
                   >
-                    {loadingMore ? "Loading…" : "Load more"}
+                    {loadingMore ? t("loading") : t("loadMore")}
                   </button>
                 </div>
               )}
@@ -434,13 +438,13 @@ export function NotificationBell() {
               role="status"
               className="flex items-center justify-between gap-3 border-t border-line bg-canvas px-4 py-2.5 text-sm"
             >
-              <span className="text-ink">Notification dismissed</span>
+              <span className="text-ink">{t("dismissed")}</span>
               <button
                 type="button"
                 onClick={undo}
                 className="rounded-md px-2 py-1 font-semibold text-ink underline underline-offset-2 hover:bg-line/60 focus-visible:outline-2 focus-visible:outline-amber"
               >
-                Undo
+                {t("undo")}
               </button>
             </div>
           )}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { useTranslations } from "next-intl";
 import type { FormState } from "@/app/(auth)/actions";
 import { overrideAiDecision } from "./actions";
 
@@ -12,6 +13,7 @@ export function ChangeAiDecision({
   requestId: string;
   approved: boolean;
 }) {
+  const t = useTranslations("timeOff.decision");
   const [state, action, pending] = useActionState<FormState, FormData>(
     overrideAiDecision,
     {},
@@ -25,11 +27,7 @@ export function ChangeAiDecision({
         disabled={pending}
         className="text-xs font-semibold text-ink underline underline-offset-2 hover:text-muted disabled:opacity-50"
       >
-        {pending
-          ? "Changing…"
-          : approved
-            ? "Change to rejected"
-            : "Change to approved"}
+        {pending ? t("changing") : approved ? t("toRejected") : t("toApproved")}
       </button>
       {state.error && (
         <span role="alert" className="block text-xs text-danger">

@@ -15,6 +15,9 @@ import {
   type ShiftTemplate,
 } from "@/lib/schedule";
 import type { Role } from "@/lib/team";
+import { getLocale, getTranslations } from "next-intl/server";
+import { warningText } from "@/lib/db-text";
+import { dbTranslator } from "@/i18n/server";
 
 // Wrappers for the schedule functions in the database (migrations 0017 + 0018).
 // Shifts are never read or written directly: the functions combine the regular week,
@@ -73,13 +76,30 @@ const toShift = (
   color: toColor(r.color),
 });
 
+// The words a day uses when the database gives none, in the user's language. The note of
+// time off is its leave type: the owner's built-in type has a fixed English name.
+type DayWords = { timeOff: (note: string | null) => string; holiday: string };
+async function dayWords(): Promise<DayWords> {
+  const t = await getTranslations("defaults");
+  return {
+    timeOff: (note) =>
+      !note
+        ? t("timeOff")
+        : note === "Owner’s day off"
+          ? t("ownerDayOff")
+          : note,
+    holiday: t("publicHoliday"),
+  };
+}
+
 // Adds one row of week_schedule / my_shifts to a day.
 function addToDay(
   day: ScheduleDay,
   r: ShiftFields & { template_id?: string | null },
+  words: DayWords,
 ) {
-  if (r.source === "time_off") day.timeOff = r.note ?? "Time off";
-  if (r.source === "holiday") day.holiday = r.note ?? "Public holiday";
+  if (r.source === "time_off") day.timeOff = words.timeOff(r.note);
+  if (r.source === "holiday") day.holiday = r.note ?? words.holiday;
   if (r.source === "day_off") {
     day.changed = true;
     day.dayOff = true;
@@ -106,6 +126,7 @@ export async function getWeekSchedule(
     week_start: weekStart,
   });
   if (error) throw new Error(error.message);
+  const words = await dayWords();
 
   const people = new Map<string, SchedulePerson>();
   for (const r of data as (ShiftFields & {
@@ -126,7 +147,7 @@ export async function getWeekSchedule(
     };
     people.set(r.employee_id, person);
     if (!r.day) continue; // the row that only says "this person is in the team"
-    addToDay((person.days[r.day] ??= emptyDay()), r);
+    addToDay((person.days[r.day] ??= emptyDay()), r, words);
   }
   return [...people.values()].sort(
     (a, b) =>
@@ -146,9 +167,10 @@ export async function getMyShifts(
     to_day: to,
   });
   if (error) throw new Error(error.message);
+  const words = await dayWords();
   const days: Record<string, ScheduleDay> = {};
   for (const r of data as (ShiftFields & { day: string })[]) {
-    addToDay((days[r.day] ??= emptyDay()), r);
+    addToDay((days[r.day] ??= emptyDay()), r, words);
   }
   return days;
 }
@@ -163,6 +185,7 @@ export async function listWarnings(
     week_start: weekStart,
   });
   if (error) throw new Error(error.message);
+  const [t, locale] = await Promise.all([dbTranslator(), getLocale()]);
   return (
     data as {
       employee_id: string;
@@ -174,7 +197,7 @@ export async function listWarnings(
     employeeId: w.employee_id,
     day: w.day,
     kind: w.kind,
-    message: w.message,
+    message: warningText(w.message, t, locale), // written in English by the database
   }));
 }
 
