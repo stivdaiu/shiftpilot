@@ -109,6 +109,7 @@ describe("inviteEmail", () => {
     expect(e.html).toContain('href="https://app.example.com/invite/t0k3n"');
     expect(e.html).toContain("&lt;Stiv&gt; invited you");
     expect(e.html).not.toContain("<Stiv>");
+    expect(e.html).toContain(">Accept the invite</a>");
     expect(e.headers).toBeUndefined(); // no account yet, so nothing to unsubscribe from
   });
 
@@ -122,5 +123,24 @@ describe("inviteEmail", () => {
     });
     expect(e.subject).toBe("Unisciti a Café Tirana su ShiftPilot");
     expect(e.text).toContain("Marco ti ha invitato in Café Tirana");
+    expect(e.html).toContain(">Accetta l’invito</a>");
+  });
+
+  it("says in all three languages that the language can be changed", () => {
+    const e = inviteEmail({
+      locale: "sq",
+      to: "ana@example.com",
+      token: "t0k3n",
+      companyName: "Café Tirana",
+      invitedBy: "Marco",
+    });
+    for (const line of [
+      "Shqip: mund ta ndryshoni gjuhën",
+      "English: you can change the language after you join.",
+      "Italiano: puoi cambiare la lingua",
+    ]) {
+      expect(e.html).toContain(line);
+      expect(e.text).toContain(line);
+    }
   });
 });

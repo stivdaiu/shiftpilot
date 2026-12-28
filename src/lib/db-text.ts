@@ -38,7 +38,12 @@ type Kind =
   | "why" // why someone can't take a shift
   | "days"; // a number for a plural
 
-type Rule = { re: RegExp; key: string; kinds?: Record<string, Kind> };
+type Rule = {
+  re: RegExp;
+  key: string;
+  kinds?: Record<string, Kind>;
+  pattern: string;
+};
 
 // Patterns are written with {name} for a part; `kinds` says how to rewrite each part.
 function rule(
@@ -66,7 +71,7 @@ function rule(
       return `(?<${name}>${inner})`;
     })
     .join("");
-  return { re: new RegExp(`^${source}$`, "s"), key, kinds };
+  return { re: new RegExp(`^${source}$`, "s"), key, kinds, pattern };
 }
 
 const exact = (text: string, key: string) => rule(text, key);
@@ -184,6 +189,19 @@ const ERRORS: Rule[] = [
   exact("Choose someone from your company.", "someoneInCompany"),
   rule("{name} is no longer active, so they can't be scheduled.", "inactive"),
   exact("Owner and HR aren't scheduled.", "ownerHrNotScheduled"),
+  // checks while migration 0016 runs
+  rule(
+    "These teams have more than one manager: {teams}. Make all but one an employee, then run this again.",
+    "teamsManyManagers",
+  ),
+  rule(
+    "These managers have no team: {names}. Give each one a team (or make them an employee), then run this again.",
+    "managersNoTeam",
+  ),
+  rule(
+    "Some teams have the same name: {teams}. Move people into one of them and delete the other, then run this again.",
+    "teamsSameName",
+  ),
   exact("Keep the note under 200 characters.", "note200"),
   rule("{name} is on time off that day ({type}).", "onTimeOff"),
   rule("{name} already works {times} that day.", "worksThatDay", {
@@ -443,6 +461,10 @@ function apply(rules: Rule[], text: string, c: Context): string | null {
   }
   return null;
 }
+
+// The English error patterns ("{name} can't take it: {why}."), for the test that every
+// message in the migrations has a translation.
+export const errorPatterns = () => ERRORS.map((r) => r.pattern);
 
 // A database error message (P0001), in the user's language.
 export function dbErrorText(

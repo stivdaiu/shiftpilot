@@ -114,6 +114,7 @@ async function main() {
           time: "10:00",
           leaveTypes: [],
           language: "English",
+          dateExample: "Friday 25 December",
         }),
         prompt: c.question,
         tools: { search_handbook: searchHandbookTool(search) },

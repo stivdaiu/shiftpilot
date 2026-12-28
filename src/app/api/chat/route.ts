@@ -8,11 +8,12 @@ import {
   type UIMessage,
 } from "ai";
 import { z } from "zod";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { getCurrentEmployee } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { listLeaveTypes } from "@/lib/leave-server";
 import { timeIn, todayIn } from "@/lib/dates";
+import { formatDate } from "@/lib/schedule";
 import { aiIsConfigured, chatModel } from "@/lib/ai/model";
 import { leaveTools } from "@/lib/ai/leave-tools";
 import { scheduleTools } from "@/lib/ai/schedule-tools";
@@ -115,6 +116,11 @@ export async function POST(req: Request) {
       }).format(new Date(today + "T00:00:00Z")),
       leaveTypes: types.map((lt) => lt.name),
       language: t("languageName"),
+      dateExample: formatDate(
+        today,
+        { weekday: "long", day: "numeric", month: "long" },
+        await getLocale(),
+      ),
     }),
     messages: await convertToModelMessages(textOnly(messages)),
     tools: {

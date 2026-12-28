@@ -1,24 +1,42 @@
 import { getTranslations } from "next-intl/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { browserLocale } from "@/i18n/request";
-import type { Locale } from "@/i18n/locales";
+import { isLocale, type Locale } from "@/i18n/locales";
 
 // /api/email/unsubscribe?t=<token>, the link at the bottom of every email. No login:
 // the token says who it is. Never log the address or the token.
 //   GET  -> only asks. Link scanners open links, so opening it must not change anything.
 //   POST -> stops the emails: the button here, or "Unsubscribe" in the mail app.
-// In the language of this browser (cookie, else the browser's own languages).
+// In the language of the person the token belongs to; else this browser's language.
 
-const texts = async () => {
-  const locale = await browserLocale();
+const tokenIn = (request: Request) =>
+  /^[0-9a-f]{64}$/.exec(new URL(request.url).searchParams.get("t") ?? "")?.[0];
+
+async function languageOf(token: string | undefined) {
+  const admin = token ? createAdminClient() : null;
+  if (!admin || !token) return null;
+  const { data: prefs } = await admin
+    .from("email_prefs")
+    .select("employee_id")
+    .eq("unsubscribe_token", token)
+    .maybeSingle();
+  if (!prefs) return null;
+  const { data: person } = await admin
+    .from("employees")
+    .select("language")
+    .eq("id", prefs.employee_id)
+    .maybeSingle();
+  return isLocale(person?.language) ? person.language : null;
+}
+
+const texts = async (request: Request) => {
+  const locale =
+    (await languageOf(tokenIn(request))) ?? (await browserLocale());
   return {
     locale,
     t: await getTranslations({ locale, namespace: "email.stop" }),
   };
 };
-
-const tokenIn = (request: Request) =>
-  /^[0-9a-f]{64}$/.exec(new URL(request.url).searchParams.get("t") ?? "")?.[0];
 
 // `heading` and `body` are always fixed texts (from the messages).
 function page(
@@ -59,7 +77,7 @@ ${body}
 }
 
 export async function GET(request: Request) {
-  const { locale, t } = await texts();
+  const { locale, t } = await texts(request);
   const p = { locale, title: t("title") };
   const token = tokenIn(request);
   if (!token) return page(p, t("badLink"), "", 404);
@@ -74,7 +92,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const { locale, t } = await texts();
+  const { locale, t } = await texts(request);
   const p = { locale, title: t("title") };
   const token = tokenIn(request);
   if (!token) return page(p, t("badLink"), "", 404);

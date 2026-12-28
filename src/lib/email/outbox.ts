@@ -4,12 +4,16 @@ import { emailIsConfigured, sendEmail } from "@/lib/email/send";
 import { notificationEmail } from "@/lib/email/templates";
 import { createTranslator } from "next-intl";
 import { notificationText, type DbTranslator } from "@/lib/db-text";
+import {
+  formatNotification,
+  type NotificationTranslator,
+} from "@/lib/notifications/format";
 import { messagesFor } from "@/i18n/messages";
-import { DEFAULT_LOCALE, isLocale, type Locale } from "@/i18n/locales";
+import { DEFAULT_LOCALE, isLocale } from "@/i18n/locales";
 
 // The database puts an email in the outbox for each notification (migration 0023).
 // This sends what's waiting. Two servers never take the same email. Each email is in the
-// language of the person who gets it (employees.language).
+// language of the person who gets it (0025: the outbox keeps it, with the facts).
 
 export const BATCH = 20;
 const PAUSE_MS = 500; // Resend only allows a few calls per second
@@ -22,6 +26,9 @@ type Waiting = {
   body: string | null;
   link: string;
   unsubscribe_token: string;
+  kind: string | null;
+  params: Record<string, unknown> | null;
+  language: string | null;
 };
 
 // Returns how many emails it picked up. Never throws: it runs after the response, and a
@@ -41,19 +48,10 @@ export async function flushOutbox(): Promise<number> {
     }
 
     const waiting = data as Waiting[];
-    const languages = await languagesOf(
-      admin,
-      waiting.map((e) => e.id),
-    );
     for (const [i, e] of waiting.entries()) {
       if (i > 0) await new Promise((done) => setTimeout(done, PAUSE_MS));
-      const locale = languages.get(e.id) ?? DEFAULT_LOCALE;
-      const t = createTranslator({
-        locale,
-        messages: messagesFor(locale),
-        namespace: "db",
-      }) as unknown as DbTranslator;
-      const text = notificationText(e.subject, e.body, t, locale);
+      const text = emailText(e);
+      const locale = text.locale;
       const result = await sendEmail(
         notificationEmail({
           locale,
@@ -82,27 +80,30 @@ export async function flushOutbox(): Promise<number> {
   }
 }
 
-// email id -> the language of the person who gets it. If it can't be read, English.
-async function languagesOf(
-  admin: NonNullable<ReturnType<typeof createAdminClient>>,
-  ids: string[],
-): Promise<Map<string, Locale>> {
-  const found = new Map<string, Locale>();
-  if (ids.length === 0) return found;
-  const { data: emails } = await admin
-    .from("email_outbox")
-    .select("id, employee_id")
-    .in("id", ids);
-  const people = [...new Set((emails ?? []).map((e) => e.employee_id))];
-  const { data: employees } = people.length
-    ? await admin.from("employees").select("id, language").in("id", people)
-    : { data: [] };
-  const language = new Map(
-    (employees ?? []).map((p) => [p.id, p.language] as const),
-  );
-  for (const e of emails ?? []) {
-    const lang = language.get(e.employee_id);
-    if (isLocale(lang)) found.set(e.id, lang);
+// The subject and text in the person's language: written from the facts, or (older
+// emails without facts) the English text, translated where it's recognised.
+function emailText(e: Waiting) {
+  const locale = isLocale(e.language) ? e.language : DEFAULT_LOCALE;
+  const messages = messagesFor(locale);
+  if (e.kind && e.params && Object.keys(e.params).length > 0) {
+    const t = createTranslator({
+      locale,
+      messages,
+      namespace: "notifications.text",
+    }) as unknown as NotificationTranslator;
+    return {
+      locale,
+      ...formatNotification(
+        { kind: e.kind, params: e.params, title: e.subject, body: e.body },
+        t,
+        locale,
+      ),
+    };
   }
-  return found;
+  const t = createTranslator({
+    locale,
+    messages,
+    namespace: "db",
+  }) as unknown as DbTranslator;
+  return { locale, ...notificationText(e.subject, e.body, t, locale) };
 }

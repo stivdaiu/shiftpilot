@@ -24,6 +24,13 @@ const escapeHtml = (s: string) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
+// At the bottom of the invite, in all three languages: they haven't chosen one yet.
+const LANGUAGES = [
+  "Shqip: mund ta ndryshoni gjuhën pasi të bashkoheni.",
+  "English: you can change the language after you join.",
+  "Italiano: puoi cambiare la lingua dopo l’iscrizione.",
+];
+
 const FONT =
   "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
@@ -40,12 +47,14 @@ function render({
   body,
   button,
   footer,
+  lines = [],
 }: {
   locale: Locale;
   heading: string;
   body: string | null;
   button: { label: string; url: string };
   footer: { label: string; url?: string }[];
+  lines?: string[]; // small lines under the footer
 }) {
   const html = `<!DOCTYPE html>
 <html lang="${locale}">
@@ -72,7 +81,14 @@ ${
         : escapeHtml(f.label),
     )
     .join(" · ")}</p>
-</div>
+${lines
+  .map(
+    (
+      l,
+    ) => `<p style="margin:8px 0 0;font-size:13px;line-height:1.6">${escapeHtml(l)}</p>
+`,
+  )
+  .join("")}</div>
 </body>
 </html>`;
 
@@ -82,6 +98,7 @@ ${
     ...(body ? [body] : []),
     `${button.label}: ${button.url}`,
     `--\n${footer.map((f) => (f.url ? `${f.label}: ${f.url}` : f.label)).join("\n")}`,
+    ...(lines.length ? [lines.join("\n")] : []),
   ].join("\n\n");
 
   return { html, text };
@@ -142,10 +159,11 @@ export function inviteEmail(e: {
       heading: subject,
       body: t("invite.body", { company, inviter: e.invitedBy }),
       button: {
-        label: t("invite.button", { company }),
+        label: t("invite.button"),
         url: appLink(`/invite/${encodeURIComponent(e.token)}`),
       },
       footer: [{ label: company }, { label: t("invite.ignore") }],
+      lines: LANGUAGES,
     }),
   };
 }

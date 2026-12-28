@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { dbText } from "@/i18n/server";
 import {
   isLocale,
   LOCALE_COOKIE,
@@ -20,7 +21,8 @@ export async function setLanguage(lang: Locale): Promise<{ error?: string }> {
   if (!auth?.claims) return {};
   const { error } = await supabase.rpc("set_my_language", { lang });
   // 42501: logged in, but not in a company yet (onboarding): the cookie is enough
-  if (error && error.code !== "42501") return { error: error.message };
+  if (error && error.code !== "42501")
+    return { error: await dbText(error.message) };
   return {};
 }
 

@@ -8,10 +8,10 @@ function Albania() {
   return (
     <svg viewBox="0 0 30 20">
       <rect width="30" height="20" fill="#e41e20" />
-      {/* the double-headed eagle, simplified */}
+      {/* the double-headed eagle, simplified: two heads, spread wings, tail */}
       <path
         fill="#000"
-        d="M15 4.2l1.2 1.6 1.9-.9-.4 2 2.3-.6-.9 2 2.2.4-1.8 1.4 1.6 1.5-2.2.2.6 2-2-.9-.7 2.1L15 15.5l-1.8 1.5-.7-2.1-2 .9.6-2-2.2-.2 1.6-1.5L8.7 10.7l2.2-.4-.9-2 2.3.6-.4-2 1.9.9z"
+        d="M15 6.4L14.3 4.6 13.6 2.8 12.4 2.4 10.9 3.1 12.3 3.6 12.9 4.4 13.2 6.4 12.4 7 9.4 3.6 6 3.4 7.6 5.2 5.8 5.8 7.6 7.2 6.2 7.9 8.2 9.1 7.2 10 9.6 10.6 11.6 11.4 12.8 12.4 11.4 15 13.4 14.4 13.8 16.8 15 16 16.2 16.8 16.6 14.4 18.6 15 17.2 12.4 18.4 11.4 20.4 10.6 22.8 10 21.8 9.1 23.8 7.9 22.4 7.2 24.2 5.8 22.4 5.2 24 3.4 20.6 3.6 17.6 7 16.8 6.4 17.1 4.4 17.7 3.6 19.1 3.1 17.6 2.4 16.4 2.8 15.7 4.6z"
       />
     </svg>
   );
@@ -53,7 +53,7 @@ const FLAGS: Record<Locale, () => React.JSX.Element> = {
   it: Italy,
 };
 
-// Same size for all three (3:2), with a thin edge so white parts show on white.
+// Same size for all three (3:2).
 export function Flag({
   locale,
   className,
@@ -66,7 +66,7 @@ export function Flag({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex h-3.5 w-5 shrink-0 overflow-hidden rounded-[2px] ring-1 ring-black/15 [&>svg]:h-full [&>svg]:w-full",
+        "inline-flex h-3.5 w-5 shrink-0 overflow-hidden rounded-[2px] [&>svg]:h-full [&>svg]:w-full",
         className,
       )}
     >
