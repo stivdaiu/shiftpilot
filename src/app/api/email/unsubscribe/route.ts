@@ -2,6 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { browserLocale } from "@/i18n/request";
 import { isLocale, type Locale } from "@/i18n/locales";
+import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 
 // /api/email/unsubscribe?t=<token>, the link at the bottom of every email. No login:
 // the token says who it is. Never log the address or the token.
@@ -77,6 +78,8 @@ ${body}
 }
 
 export async function GET(request: Request) {
+  const limit = await rateLimit("unsubscribe");
+  if (!limit.ok) return tooManyRequests(limit.retryAfter);
   const { locale, t } = await texts(request);
   const p = { locale, title: t("title") };
   const token = tokenIn(request);
@@ -92,6 +95,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const limit = await rateLimit("unsubscribe");
+  if (!limit.ok) return tooManyRequests(limit.retryAfter);
   const { locale, t } = await texts(request);
   const p = { locale, title: t("title") };
   const token = tokenIn(request);

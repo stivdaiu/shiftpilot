@@ -14,9 +14,13 @@ const PROTECTED = [
 const AUTH_PAGES = ["/login", "/signup"];
 
 // Runs before every page: refreshes the login session cookie
-// and redirects users to the right place.
-export async function updateSession(request: NextRequest) {
-  let response = NextResponse.next({ request });
+// and redirects users to the right place. `pageHeaders` are the request's headers for
+// the page (with the CSP and its nonce, see src/proxy.ts).
+export async function updateSession(
+  request: NextRequest,
+  pageHeaders: Headers,
+) {
+  let response = NextResponse.next({ request: { headers: pageHeaders } });
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -30,7 +34,8 @@ export async function updateSession(request: NextRequest) {
           cookiesToSet.forEach(({ name, value }) =>
             request.cookies.set(name, value),
           );
-          response = NextResponse.next({ request });
+          pageHeaders.set("cookie", request.headers.get("cookie") ?? "");
+          response = NextResponse.next({ request: { headers: pageHeaders } });
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options),
           );

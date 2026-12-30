@@ -1,5 +1,6 @@
 "use server";
 
+import { reportError } from "@/lib/sentry/report";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
@@ -22,6 +23,7 @@ async function dbError(error: {
   message: string;
 }): Promise<FormState> {
   if (error.code === "P0001") return { error: await dbText(error.message) };
+  if (error.code !== "42501") reportError("swaps", error);
   return {
     error: await errorText(error.code === "42501" ? "cantDo" : "generic"),
   };

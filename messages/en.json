@@ -31,6 +31,7 @@
     "generic": "Something went wrong. Please try again.",
     "notAllowed": "You're not allowed to do this.",
     "loginAgain": "Please log in again.",
+    "tooManyTries": "Too many tries. Please wait a few minutes and try again.",
     "saveFailed": "Couldn't save. Please try again.",
     "leaveType": "Choose a type of leave",
     "firstDay": "Choose the first day",

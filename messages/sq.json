@@ -31,6 +31,7 @@
     "generic": "Diçka shkoi keq. Provoni përsëri.",
     "notAllowed": "Nuk keni leje për këtë.",
     "loginAgain": "Hyni përsëri.",
+    "tooManyTries": "Shumë përpjekje. Ju lutem prisni disa minuta dhe provoni përsëri.",
     "saveFailed": "Nuk u ruajt. Provoni përsëri.",
     "leaveType": "Zgjidhni llojin e lejes",
     "firstDay": "Zgjidhni ditën e parë",

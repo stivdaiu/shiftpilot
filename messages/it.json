@@ -31,6 +31,7 @@
     "generic": "Qualcosa è andato storto. Riprova.",
     "notAllowed": "Non hai il permesso di farlo.",
     "loginAgain": "Accedi di nuovo.",
+    "tooManyTries": "Troppi tentativi. Aspetta qualche minuto e riprova.",
     "saveFailed": "Impossibile salvare. Riprova.",
     "leaveType": "Scegli il tipo di assenza",
     "firstDay": "Scegli il primo giorno",

@@ -1,5 +1,6 @@
 "use server";
 
+import { reportError } from "@/lib/sentry/report";
 import { revalidatePath } from "next/cache";
 import { dbText } from "@/i18n/server";
 import { getTranslations } from "next-intl/server";
@@ -15,6 +16,7 @@ async function dbError(error: {
   if (error.code === "P0001") return { error: await dbText(error.message) };
   const t = await getTranslations("errors");
   if (error.code === "42501") return { error: t("cantDo") };
+  reportError("calendar", error);
   return { error: t("generic") };
 }
 

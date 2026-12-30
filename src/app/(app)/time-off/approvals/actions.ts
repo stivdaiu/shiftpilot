@@ -1,5 +1,6 @@
 "use server";
 
+import { reportError } from "@/lib/sentry/report";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
@@ -43,6 +44,7 @@ export async function decideLeave(
       error.code === "42501"
     )
       return { error: await dbText(error.message) };
+    reportError("time_off", error);
     return { error: await errorText("generic") };
   }
 
@@ -81,6 +83,7 @@ export async function overrideAiDecision(
       error.code === "42501"
     )
       return { error: await dbText(error.message) };
+    reportError("time_off", error);
     return { error: await errorText("generic") };
   }
   after(flushOutbox);

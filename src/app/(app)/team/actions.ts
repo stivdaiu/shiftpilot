@@ -1,5 +1,6 @@
 "use server";
 
+import { reportError } from "@/lib/sentry/report";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -223,6 +224,7 @@ async function friendlyError(code: string | undefined, message: string) {
     return t("oneManager");
   if (code === "23505") return t("emailTaken");
   if (code === "23503") return t("teamGone");
+  reportError("team", { code });
   return message;
 }
 

@@ -11,6 +11,7 @@ import { getCurrentEmployee } from "@/lib/auth";
 import { getRegularWeek } from "@/lib/schedule-server";
 import type { FormState } from "@/app/(auth)/actions";
 import { dbText } from "@/i18n/server";
+import { reportError } from "@/lib/sentry/report";
 import { nameDefaultShifts } from "@/lib/defaults-server";
 import type { ShiftInput } from "@/lib/schedule";
 
@@ -30,6 +31,7 @@ async function dbError(
   if (error.code === "P0001") return { error: await dbText(error.message) };
   const t = await texts();
   if (error.code === "42501") return { error: t("cantChange") };
+  reportError("schedule", error);
   return { error: t(fallback) };
 }
 

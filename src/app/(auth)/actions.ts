@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { authErrorText, rememberSavedLanguage } from "@/i18n/server";
+import { authErrorText, errorText, rememberSavedLanguage } from "@/i18n/server";
+import { rateLimit } from "@/lib/rate-limit";
 
 export type FormState = { error?: string; message?: string; notice?: string };
 
@@ -33,6 +34,9 @@ export async function signup(
       error: t(`errors.${parsed.error.issues[0].message as AuthProblem}`),
     };
 
+  if (!(await rateLimit("signup")).ok)
+    return { error: await errorText("tooManyTries") };
+
   const { fullName, email, password } = parsed.data;
   const supabase = await createClient();
   const { data, error } = await supabase.auth.signUp({
@@ -59,6 +63,9 @@ export async function login(
     return {
       error: t(`errors.${parsed.error.issues[0].message as AuthProblem}`),
     };
+
+  if (!(await rateLimit("login")).ok)
+    return { error: await errorText("tooManyTries") };
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword(parsed.data);

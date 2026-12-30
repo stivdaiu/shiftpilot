@@ -4,7 +4,13 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
-import { authErrorText, dbText, keepBrowserLanguage } from "@/i18n/server";
+import {
+  authErrorText,
+  dbText,
+  errorText,
+  keepBrowserLanguage,
+} from "@/i18n/server";
+import { rateLimit } from "@/lib/rate-limit";
 import type { FormState } from "@/app/(auth)/actions";
 
 type Invite = { company_name: string; full_name: string; email: string };
@@ -14,6 +20,12 @@ async function loadInvite(token: string): Promise<Invite | null> {
   const { data } = await supabase.rpc("get_invite", { token });
   return (data as Invite[] | null)?.[0] ?? null;
 }
+
+// Joining (all three ways) counts against the invite limit.
+const tooMany = async (): Promise<FormState | null> =>
+  (await rateLimit("invite")).ok
+    ? null
+    : { error: await errorText("tooManyTries") };
 
 async function accept(token: string): Promise<FormState> {
   const supabase = await createClient();
@@ -49,6 +61,8 @@ export async function joinWithNewAccount(
   if (!parsed.success)
     return { error: await problemText(parsed.error.issues[0].message) };
 
+  const limited = await tooMany();
+  if (limited) return limited;
   const t = await getTranslations("invite.errors");
   const invite = await loadInvite(parsed.data.token);
   if (!invite) return { error: t("invalid") };
@@ -84,6 +98,8 @@ export async function joinWithExistingAccount(
   if (!parsed.success)
     return { error: await problemText(parsed.error.issues[0].message) };
 
+  const limited = await tooMany();
+  if (limited) return limited;
   const t = await getTranslations("invite.errors");
   const invite = await loadInvite(parsed.data.token);
   if (!invite) return { error: t("invalid") };
@@ -103,5 +119,5 @@ export async function joinLoggedIn(
   _prev: FormState,
   formData: FormData,
 ): Promise<FormState> {
-  return accept(formData.get("token")?.toString() ?? "");
+  return (await tooMany()) ?? accept(formData.get("token")?.toString() ?? "");
 }

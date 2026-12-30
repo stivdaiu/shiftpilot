@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { emailIsConfigured, sendEmail } from "@/lib/email/send";
+import { reportError } from "@/lib/sentry/report";
 import { notificationEmail } from "@/lib/email/templates";
 import { createTranslator } from "next-intl";
 import { notificationText, type DbTranslator } from "@/lib/db-text";
@@ -44,6 +45,7 @@ export async function flushOutbox(): Promise<number> {
     });
     if (error) {
       console.error(`Email: claim_emails failed (${error.code})`);
+      reportError("email", error);
       return 0;
     }
 
@@ -64,7 +66,10 @@ export async function flushOutbox(): Promise<number> {
         }),
         e.id, // if it's picked up twice, it's still sent once
       );
-      if (!result.ok) console.error(`Email: not sent (${result.error})`);
+      if (!result.ok) {
+        console.error(`Email: not sent (${result.error})`);
+        reportError("email", { code: result.error });
+      }
       const { error: notSaved } = await admin.rpc("finish_email", {
         email: e.id,
         ok: result.ok,
@@ -74,8 +79,9 @@ export async function flushOutbox(): Promise<number> {
         console.error(`Email: finish_email failed (${notSaved.code})`);
     }
     return waiting.length;
-  } catch {
+  } catch (e) {
     console.error("Email: sending what's waiting failed");
+    reportError("email", e);
     return 0;
   }
 }

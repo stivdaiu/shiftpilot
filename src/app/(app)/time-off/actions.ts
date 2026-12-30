@@ -1,5 +1,6 @@
 "use server";
 
+import { reportError } from "@/lib/sentry/report";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { getTranslations } from "next-intl/server";
@@ -18,6 +19,7 @@ async function friendly(error: { code?: string; message: string }) {
     return dbText(error.message);
   const t = await getTranslations("errors");
   if (error.code === "42501") return t("notAllowed");
+  reportError("time_off", error);
   return t("generic");
 }
 

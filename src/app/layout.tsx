@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Suspense } from "react";
+import { headers } from "next/headers";
 import { NextIntlClientProvider } from "next-intl";
 import "./globals.css";
 import { SIDEBAR_INIT_SCRIPT } from "@/components/app-shell/sidebar-state";
@@ -22,7 +23,12 @@ export const metadata: Metadata = {
     "Shift and holiday management for teams, with an assistant that handles the requests.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+// Every page renders per request: the CSP nonce (src/proxy.ts) is new each time, and a
+// page prerendered at build time couldn't carry it.
+export const instant = false;
+
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     // suppressHydrationWarning: the scripts below may add data-theme, data-sidebar and
     // the saved language before React loads.
@@ -33,12 +39,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <head>
         {/* Saved light/dark theme, applied before the first paint (no flash) */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
+        />
         {/* Saved language for <html lang>; HtmlLang keeps it right after that */}
-        <script dangerouslySetInnerHTML={{ __html: LANG_INIT_SCRIPT }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: LANG_INIT_SCRIPT }}
+        />
       </head>
       <body className="flex min-h-full flex-col">
-        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_INIT_SCRIPT }} />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: SIDEBAR_INIT_SCRIPT }}
+        />
         {/* The language comes from the request (account, cookie or browser) */}
         <Suspense>
           <NextIntlClientProvider>

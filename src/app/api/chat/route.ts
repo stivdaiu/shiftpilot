@@ -14,6 +14,7 @@ import { createClient } from "@/lib/supabase/server";
 import { listLeaveTypes } from "@/lib/leave-server";
 import { timeIn, todayIn } from "@/lib/dates";
 import { formatDate } from "@/lib/schedule";
+import { reportError } from "@/lib/sentry/report";
 import { aiIsConfigured, chatModel } from "@/lib/ai/model";
 import { leaveTools } from "@/lib/ai/leave-tools";
 import { scheduleTools } from "@/lib/ai/schedule-tools";
@@ -84,7 +85,8 @@ export async function POST(req: Request) {
   };
   try {
     await saveMessage(me, conversationId, question);
-  } catch {
+  } catch (e) {
+    reportError("chat", e);
     return Response.json({ error: t("chat.saveFailed") }, { status: 500 });
   }
   const history = await loadConversation(conversationId, MAX_MESSAGES);
@@ -129,6 +131,7 @@ export async function POST(req: Request) {
       ...(policy ? policyTools() : {}),
     },
     stopWhen: isStepCount(6), // at most 6 model/tool rounds per message
+    onError: ({ error }) => reportError("chat", error),
     maxOutputTokens: 800,
   });
 
@@ -145,8 +148,9 @@ export async function POST(req: Request) {
         try {
           await saveMessage(me, conversationId, answer, route);
           await deleteOldMessages();
-        } catch {
+        } catch (e) {
           // The user already has the answer on screen; it just won't be in the history.
+          reportError("chat", e);
         }
       },
     }),
